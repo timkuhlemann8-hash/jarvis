@@ -1,0 +1,46 @@
+JARVIS 2 – NUR FÜR DEN PC
+
+1. EINRICHTEN
+   - Altes Jarvis-Symbol in der Taskleiste: Rechtsklick > Von Taskleiste lösen.
+   - Jarvis.zip entpacken und Jarvis.exe doppelklicken. Windows warnt vielleicht
+     vor einer unbekannten App: Weitere Informationen > Trotzdem ausführen.
+   - Jarvis kopiert sich an einen festen Platz und legt ein Symbol auf den
+     Desktop und ins Startmenü. Die heruntergeladene Datei brauchst du nicht mehr.
+   - Wenn das Jarvis-Fenster offen ist: unten Rechtsklick auf das Symbol >
+     An Taskleiste anheften.
+
+2. NEUE VERSIONEN
+   Kommen von allein. Jarvis schaut alle 30 Minuten auf GitHub nach, prüft die
+   neue Version und startet sich neu, wenn du ihn drei Minuten nicht benutzt
+   hast und kein Timer läuft. Mit "Aktualisieren" geht es sofort. Symbol und
+   Einstellungen bleiben. Ob es klappt, zeigt Einstellungen > Selbsttest.
+
+3. WAS DU SAGEN KANNST
+   Musik     Öffne Spotify und spiel Musik / Spiel Daft Punk / Spiel meine
+             Lieblingssongs / Pause / Weiter / Nächstes Lied / Lauter
+   YouTube   Spiel Daft Punk auf YouTube
+   Programme Öffne Word und Excel / Schließ Chrome / Öffne die Einstellungen
+   Fenster   Mach das Fenster groß / Minimiere Spotify / Wechsel zu Chrome /
+             Schieb das Fenster nach links
+   Tippen    Schreib Hallo Welt / Kopieren / Einfügen / Rückgängig / Speichern
+   Browser   Neuer Tab / Tab schließen / Scroll runter / Zurück / Such nach ...
+   PC        Lautstärke auf 30 / Mach den Bildschirm dunkler / Sperr den PC /
+             Fahr den PC runter (fragt nach) / Zeig den Bildschirm
+   Sonst     Timer 10 Minuten / Notiz: Milch kaufen / Wie ist das Wetter in Köln
+
+   Lichtform anklicken oder Strg+Alt+J drücken und sprechen.
+
+4. KLAPPT ETWAS NICHT?
+   Einstellungen > Selbsttest starten > Ergebnis kopieren und Claude schicken.
+   Darin stehen auch deine letzten Befehle.
+
+5. FREI REDEN (optional, kostet pro Nutzung etwas)
+   Einstellungen > Claude-Schlüssel, erhältlich auf platform.claude.com.
+
+6. DATENSCHUTZ
+   Die Sprache erkennt der Browser-Dienst (Microsoft oder Google). Der frühere
+   Handy-Zugang ist komplett entfernt.
+
+7. ENTFERNEN
+   Autostart ausschalten, Jarvis beenden, dann diese Ordner löschen:
+   %LocalAppData%\Programs\Jarvis und %AppData%\Jarvis

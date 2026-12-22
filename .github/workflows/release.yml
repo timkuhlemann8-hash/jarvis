@@ -1,0 +1,40 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Testen
+        run: |
+          go vet .
+          GOOS=windows go vet .
+          go test .
+      - name: Bauen
+        run: |
+          V=$(sed -n 's/^var version = "\([0-9.]*\)"$/\1/p' update.go)
+          test -n "$V"
+          grep -q "\"FileVersion\": \"$V\"" winres/winres.json
+          echo "V=$V" >> "$GITHUB_ENV"
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o Jarvis.exe .
+          printf '{"version":"%s","sha256":"%s"}\n' "$V" "$(sha256sum Jarvis.exe | cut -d' ' -f1)" > version.json
+          mkdir Jarvis && cp Jarvis.exe Anleitung.txt Jarvis/ && echo "$V" > Jarvis/version.txt && zip -qr Jarvis.zip Jarvis
+      - name: Veröffentlichen, wenn die Version neu ist
+        run: |
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V gibt es schon"; exit 0; fi
+          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Jarvis $V" --notes "Automatisch gebaut."
+          gh release upload "v$V" Jarvis.exe Jarvis.zip version.json
+          gh release edit "v$V" --draft=false --latest
