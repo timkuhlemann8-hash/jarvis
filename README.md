@@ -2,11 +2,23 @@
 
 Persönlicher Sprachassistent für Windows, eine Go-Datei, Oberfläche in `web/`.
 
-- `local.go`, `music.go` deutsche Befehle, `brain.go` freie Sätze über Claude, `actions.go` alle Aktionen
-- `music_windows.go` Spotify, `control_windows.go` Fenster und Tasten, `shell_windows.go` Installation und Taskleiste
-- `web/form.js` die Lichtform (WebGL), reagiert auf Zustand, Mikrofonpegel und jedes gesprochene Wort; Schrift Host Grotesk (OFL)
-- `update.go` holt neue Versionen selbst aus den Releases dieses Projekts
+**Verstehen**
+- `local.go`, `music.go` feste deutsche Befehle, kostenlos und ohne Internet
+- `brain.go` freie Aufträge über Claude: Werkzeuge, Ablauf in mehreren Schritten, Kosten-Grenze
+
+**Tun**
+- `actions.go` der eine Weg (`Do`), über den jede Aktion läuft
+- `policy.go` Rechte, Rückfragen, Stopp und Protokoll; ein neues Werkzeug braucht dort einen Bereich, sonst ist es verboten
+- `files.go` Dateien, nur in den eigenen Ordnern · `computer.go` Bildschirm, Maus, Tastatur · `spotify.go` offizielle Spotify-Schnittstelle · `memory.go` Gedächtnis
+
+**Windows**
+- `input_windows.go` Maus, Tasten, Papierkorb, Befehle, Auslastung · `control_windows.go` Fenster · `music_windows.go` Spotify-Fenster · `shell_windows.go` Installation und Taskleiste
 - `desktop_other.go` Attrappe zum Entwickeln
+
+**Rundherum**
+- `server.go` Oberfläche auf 127.0.0.1, nur mit Schlüssel · `web/` Oberfläche, `form.js` ist die Lichtform (WebGL), Schrift Host Grotesk (OFL)
+- `config.go` Einstellungen; Claude-Schlüssel und Spotify-Zugang mit Windows verschlüsselt
+- `update.go` holt neue Versionen selbst aus den Releases dieses Projekts
 
 ```bash
 go test .

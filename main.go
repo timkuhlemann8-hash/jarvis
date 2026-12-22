@@ -26,7 +26,8 @@ func main() {
 	if installSelf(cfg) { // die fest installierte Kopie übernimmt
 		return
 	}
-	show := func() { showWindow("http://"+localAddr+"/#k="+cfg.View().LocalToken, dir) }
+	window := func(small bool) { showWindow("http://"+localAddr+"/#k="+cfg.View().LocalToken, dir, small) }
+	show := func() { window(false) }
 
 	l, err := net.Listen("tcp", localAddr)
 	for i := 0; err != nil && i < 40; i++ {
@@ -42,7 +43,7 @@ func main() {
 	}
 	openLog(dir)
 
-	j := &Jarvis{lastUsed: time.Now(), cfg: cfg, pc: newDesktop(), hub: &Hub{clients: map[chan Event]bool{}, onEmpty: func() { go show() }}}
+	j := newJarvis(cfg, newDesktop(), &Hub{clients: map[chan Event]bool{}, onEmpty: func() { go show() }})
 	exe, _ := os.Executable()
 	upd := &updater{feed: feed, exe: exe, start: startUpdated, probe: probeExe, idle: j.idle, quit: exit,
 		found: func(v string) { j.hub.notify(Event{Type: "update", Text: v}) }}
@@ -53,8 +54,14 @@ func main() {
 	go upd.loop()
 	if !background {
 		go show()
+	} else if cfg.View().Wake { // zum Zuhören braucht es das Fenster, aber nur klein in der Taskleiste
+		go window(true)
 	}
-	run(show, func() { // Strg+Alt+J
+	run(show, func() { // Strg+Alt+J: zuhören, oder abbrechen, wenn gerade etwas läuft
+		if j.Stop() {
+			go show()
+			return
+		}
 		j.hub.send(Event{Type: "listen"})
 		go show()
 	})

@@ -4,65 +4,152 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>J.A.R.V.I.S.</title>
-<meta name="theme-color" content="#0b0a0c">
+<meta name="theme-color" content="#030a12">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-state="idle">
 <canvas id="form3d" aria-hidden="true"></canvas>
-<button id="orb" aria-label="Sprechen"></button>
+
 <header>
   <b>Jarvis</b>
-  <button id="openSettings" class="quiet">Einstellungen</button>
+  <div id="update" role="status" hidden><span id="updText"></span><button type="button" id="updBtn" class="main">Aktualisieren</button></div>
+  <nav>
+    <label class="switch" title="Aus: Jarvis kann nur noch reden, aber nichts mehr am PC tun"><input type="checkbox" id="control" checked><span>PC-Steuerung</span></label>
+    <button class="quiet small" id="showSystem">System</button>
+    <button class="quiet small" id="showSide">Chat</button>
+    <button id="openSettings" class="quiet">Einstellungen</button>
+  </nav>
 </header>
 
-<div id="update" role="status" hidden><span id="updText"></span><button type="button" id="updBtn" class="main">Aktualisieren</button></div>
+<div id="deck">
+  <aside id="system" aria-label="Dein PC">
+    <dl id="load">
+      <div><dt>Prozessor</dt><dd id="cpu">–</dd><meter id="cpuBar" max="100" value="0"></meter></div>
+      <div><dt>Arbeitsspeicher</dt><dd id="ram">–</dd><meter id="ramBar" max="100" value="0"></meter></div>
+      <div><dt>Festplatte</dt><dd id="disk">–</dd><meter id="diskBar" max="100" value="0"></meter></div>
+    </dl>
+    <section>
+      <h2>Aktive Prozesse</h2>
+      <ul id="procs"></ul>
+    </section>
+    <section id="music">
+      <h2>Musik</h2>
+      <p id="song">Es läuft nichts</p>
+      <div id="remote" role="group" aria-label="Musik steuern">
+        <button type="button" data-say="Vorheriges Lied" aria-label="Vorheriges Lied"><svg viewBox="0 0 24 24"><path d="M19 5v14L8 12zM5 5v14"/></svg></button>
+        <button type="button" data-say="Spiel Musik" aria-label="Musik abspielen"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
+        <button type="button" data-say="Pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+        <button type="button" data-say="Nächstes Lied" aria-label="Nächstes Lied"><svg viewBox="0 0 24 24"><path d="M5 5v14l11-7zM19 5v14"/></svg></button>
+        <button type="button" data-say="Leiser" aria-label="Leiser"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 12h5"/></svg></button>
+        <button type="button" data-say="Lauter" aria-label="Lauter"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 12h5M18.5 9.5v5"/></svg></button>
+      </div>
+    </section>
+  </aside>
 
-<main>
-  <section id="talk" aria-live="polite">
-    <p id="status">Tippen und sprechen</p>
-    <p id="heard"></p>
-    <p id="answer">Was soll ich tun?</p>
-    <a id="shotLink" hidden target="_blank"><img id="shot" alt="Dein Bildschirm"></a>
-  </section>
-</main>
+  <main>
+    <button id="orb" aria-label="Sprechen"></button>
+    <section id="talk" aria-live="polite">
+      <p id="status">Tippen und sprechen</p>
+      <p id="heard"></p>
+      <p id="answer"></p>
+    </section>
+    <form id="form">
+      <button type="button" id="mic" aria-label="Sprechen"><svg viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg></button>
+      <input id="input" type="text" autocomplete="off" enterkeyhint="send" placeholder="Schreib oder sprich mit Jarvis" aria-label="Nachricht an Jarvis">
+      <button id="send" aria-label="Abschicken"><svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+      <button type="button" id="stop" hidden><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg>Stopp</button>
+    </form>
+  </main>
 
-<footer>
-<nav id="remote" aria-label="Schnelltasten">
-  <button type="button" data-say="Spiel Musik" aria-label="Musik abspielen"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
-  <button type="button" data-say="Pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
-  <button type="button" data-say="Nächstes Lied" aria-label="Nächstes Lied"><svg viewBox="0 0 24 24"><path d="M5 5v14l11-7zM19 5v14"/></svg></button>
-  <button type="button" data-say="Leiser" aria-label="Leiser"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 12h5"/></svg></button>
-  <button type="button" data-say="Lauter" aria-label="Lauter"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 12h5M18.5 9.5v5"/></svg></button>
-  <button type="button" data-say="Öffne Spotify" aria-label="Spotify öffnen"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg></button>
-</nav>
-<form id="form">
-  <input id="input" type="text" autocomplete="off" enterkeyhint="send" placeholder="Zum Beispiel: Spiel Daft Punk" aria-label="Befehl schreiben">
-  <button id="send" aria-label="Abschicken"><svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
-</form>
-</footer>
+  <aside id="side" aria-label="Chat und Ablauf">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabChat" aria-controls="chat" aria-selected="true">Chat</button>
+      <button role="tab" id="tabWork" aria-controls="work" aria-selected="false">Ablauf</button>
+    </div>
+    <div id="chat" role="tabpanel" aria-labelledby="tabChat" tabindex="0">
+      <div id="empty">
+        <p id="needKey" hidden>Für freie Aufträge fehlt noch dein Claude-Schlüssel. <button type="button" class="link" id="addKey">Jetzt eintragen</button></p>
+        <p>Zum Beispiel:</p>
+        <button type="button" data-try>Bereite meinen PC für einen Gaming-Abend vor</button>
+        <button type="button" data-try>Mach entspannte Musik an</button>
+        <button type="button" data-try>Räum meine Downloads auf</button>
+        <button type="button" data-try>Was siehst du auf meinem Bildschirm?</button>
+      </div>
+    </div>
+    <div id="work" role="tabpanel" aria-labelledby="tabWork" tabindex="0" hidden>
+      <section id="planBox" hidden><h2>Plan</h2><ol id="plan"></ol></section>
+      <h2>Was Jarvis getan hat</h2>
+      <ul id="steps"></ul>
+      <p id="noSteps" class="hint">Hier steht jede Aktion, die Jarvis auf deinem PC ausführt.</p>
+    </div>
+  </aside>
+</div>
+
+<dialog id="ask" aria-labelledby="askText">
+  <h2 id="askText"></h2>
+  <pre id="askDetail"></pre>
+  <p class="hint" id="askHint"></p>
+  <div class="actions"><button type="button" id="askNo" class="soft">Nein</button><button type="button" id="askYes" class="main">Ja</button></div>
+</dialog>
 
 <dialog id="settings" aria-labelledby="setTitle">
-  <form method="dialog" class="sheet" id="setForm">
-    <h2 id="setTitle">Einstellungen</h2>
-    <label>Wie soll ich dich nennen?<input id="sName" autocomplete="off"></label>
-    <label>Deine Stadt <span class="hint">für das Wetter</span><input id="sCity" autocomplete="off"></label>
-    <label>Stimme<select id="sVoice"></select></label>
-    <label class="row"><span>Auf „Jarvis“ hören<span class="hint">Das Mikrofon bleibt an, solange das Fenster offen ist. Die Sprache wird dabei vom Browser-Dienst (Microsoft oder Google) erkannt.</span></span><input type="checkbox" id="sWake"></label>
-    <label class="row"><span>Mit Windows starten</span><input type="checkbox" id="sAuto"></label>
-    <h3>Freies Sprechen mit Claude</h3>
-    <p class="hint">Feste Befehle gehen kostenlos ohne Schlüssel. Mit einem Schlüssel versteht Jarvis alles, was du sagst. Das kostet pro Nutzung ein wenig. Den Schlüssel erstellst du unter <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>.</p>
-    <label>Claude-Schlüssel<input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
-    <button type="button" id="delKey" class="quiet left" hidden>Schlüssel entfernen</button>
-    <label>Modell<select id="sModel"></select></label>
-    <h3>Klappt etwas nicht?</h3>
-    <p class="hint">Der Test prüft, ob Jarvis deine Programme, Spotify und die Taskleiste erreicht. Kopiere das Ergebnis und schick es Claude.</p>
-    <button type="button" id="check" class="soft">Selbsttest starten</button>
-    <div id="result" hidden><ul id="lines"></ul><button type="button" id="copyCheck" class="soft">Ergebnis kopieren</button></div>
-    <p class="hint" id="ver"></p>
+  <form method="dialog" id="setForm">
+    <nav role="tablist" aria-label="Einstellungen">
+      <h2 id="setTitle">Einstellungen</h2>
+      <button type="button" role="tab" data-page="general" aria-selected="true">Allgemein</button>
+      <button type="button" role="tab" data-page="rights" aria-selected="false">Rechte</button>
+      <button type="button" role="tab" data-page="links" aria-selected="false">Verbindungen</button>
+      <button type="button" role="tab" data-page="facts" aria-selected="false">Gedächtnis</button>
+      <button type="button" role="tab" data-page="test" aria-selected="false">Selbsttest</button>
+    </nav>
+    <div class="pages">
+      <div class="page" id="p-general">
+        <label>Wie soll ich dich nennen?<input id="sName" autocomplete="off"></label>
+        <label>Deine Stadt <span class="hint">für das Wetter</span><input id="sCity" autocomplete="off"></label>
+        <label for="sVoice">Stimme</label>
+        <div class="line"><select id="sVoice"></select><button type="button" id="tryVoice" class="soft">Anhören</button></div>
+        <p class="hint">Am natürlichsten klingen die Stimmen in Microsoft Edge.</p>
+        <label class="row"><span>Auf „Jarvis“ hören<span class="hint">Das Mikrofon bleibt an, solange das Fenster offen oder in der Taskleiste ist. Die Sprache erkennt der Dienst des Browsers (Microsoft oder Google).</span></span><input type="checkbox" id="sWake"></label>
+        <label class="row"><span>Mit Windows starten</span><input type="checkbox" id="sAuto"></label>
+        <button type="button" id="quit" class="quiet left">Jarvis beenden</button>
+      </div>
+      <div class="page" id="p-rights" hidden>
+        <p class="hint">Alles, was Jarvis tut, steht unter „Ablauf“. Vor Logins, Käufen, Nachrichten und Installationen soll Jarvis dich immer fragen. Passwörter und Zahlungsdaten gibst du selbst ein.</p>
+        <div id="rights"></div>
+      </div>
+      <div class="page" id="p-links" hidden>
+        <h3>Claude</h3>
+        <p class="hint">Damit versteht Jarvis freie Sätze, recherchiert, liest Dateien und erledigt ganze Aufgaben. Einen Schlüssel erstellst du unter <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>. Du zahlst dort nach Nutzung.</p>
+        <label for="sKey">Claude-Schlüssel</label>
+        <div class="line"><input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button type="button" id="delKey" class="soft" hidden>Entfernen</button></div>
+        <label>Modell<select id="sModel"></select></label>
+        <label>Höchstens pro Monat, in Dollar <span class="hint">0 heißt keine Grenze</span><input id="sLimit" type="number" min="0" max="10000" step="1" inputmode="decimal"></label>
+        <p class="hint" id="spent"></p>
+        <h3>Spotify</h3>
+        <p class="hint">Ohne Verbindung steuert Jarvis das Spotify-Fenster. Mit Verbindung findet er Lieder genauer, legt Playlists an und kennt deine Lieblingskünstler. Du brauchst Spotify Premium.</p>
+        <ol class="hint">
+          <li>Öffne <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com/dashboard</a> und melde dich an.</li>
+          <li>Klick auf „Create app“, wähl „Web API“ und trag als Redirect URI ein: <code id="redirect"></code> <button type="button" class="link" id="copyRedirect">Kopieren</button></li>
+          <li>Kopiere die „Client ID“ hierher. Das „Client secret“ braucht Jarvis nicht.</li>
+        </ol>
+        <label for="sSpot">Client ID</label>
+        <div class="line"><input id="sSpot" autocomplete="off" spellcheck="false"><button type="button" id="spotBtn" class="soft">Verbinden</button></div>
+        <p class="hint" id="spotState" role="status"></p>
+      </div>
+      <div class="page" id="p-facts" hidden>
+        <p class="hint">Das hat sich Jarvis über dich gemerkt. Es liegt nur auf deinem PC und geht mit, wenn du mit Claude sprichst. Sag zum Beispiel: „Merk dir, dass ich gern Techno höre.“</p>
+        <ul id="facts"></ul>
+      </div>
+      <div class="page" id="p-test" hidden>
+        <p class="hint">Der Test prüft, ob Jarvis deine Programme, Spotify und die Taskleiste erreicht. Klappt etwas nicht, kopiere das Ergebnis und schick es Claude.</p>
+        <button type="button" id="check" class="soft">Selbsttest starten</button>
+        <div id="result" hidden><ul id="lines"></ul><button type="button" id="copyCheck" class="soft">Ergebnis kopieren</button></div>
+        <p class="hint" id="ver"></p>
+      </div>
+    </div>
     <p class="error" id="setError" role="alert"></p>
     <div class="actions">
-      <button type="button" id="quit" class="quiet">Jarvis beenden</button>
       <button type="button" class="quiet" data-close>Abbrechen</button>
       <button type="submit" class="main">Speichern</button>
     </div>

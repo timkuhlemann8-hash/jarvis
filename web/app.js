@@ -7,9 +7,9 @@ const store = {
 const key = new URLSearchParams(location.hash.slice(1)).get("k") || store.get("k") || "";
 if (key) store.set("k", key);
 
-async function api(path, body) {
+async function api(path, body, method) {
   const r = await fetch(path, {
-    method: body ? "POST" : "GET",
+    method: method || (body ? "POST" : "GET"),
     headers: { "X-Jarvis-Token": key, ...(body && { "Content-Type": "application/json" }) },
     body: body && JSON.stringify(body),
   });
@@ -19,33 +19,133 @@ async function api(path, body) {
 }
 
 /* ---------- Zustand ---------- */
-let state = "idle";
-const form = createForm($("form3d"), $("talk"));
+let state = "idle", busy = false, wake = false, doing = "";
+const form = createForm($("form3d"), $("orb"));
 const idleText = () => (wake ? "Sag „Jarvis“ oder tippe" : "Tippen und sprechen");
 function setState(s, text) {
+  if (s === "idle" && busy) s = "thinking"; // die Aufgabe läuft noch
   state = form.state = s;
   if (s === "listening") startMeter(); else stopMeter();
   document.body.dataset.state = s;
-  $("status").textContent = text || { idle: idleText(), listening: "Ich höre", thinking: "Einen Moment", speaking: "Tippen zum Unterbrechen" }[s];
-  $("orb").setAttribute("aria-label", s === "listening" ? "Aufhören" : s === "speaking" ? "Unterbrechen" : "Sprechen");
+  $("status").textContent = text || { idle: idleText(), listening: "Ich höre zu", thinking: doing || "Einen Moment", speaking: "Tippen zum Unterbrechen" }[s];
+  const label = s === "listening" ? "Aufhören" : s === "speaking" ? "Unterbrechen" : "Sprechen";
+  $("orb").setAttribute("aria-label", label); $("mic").setAttribute("aria-label", label);
 }
-function showAnswer(text, image) {
+function setBusy(on) { busy = on; if (on) doing = ""; $("stop").hidden = !on; }
+function showAnswer(text) {
   const a = $("answer");
   // Jedes Wort einzeln, damit es beim Sprechen aufleuchten kann.
   a.replaceChildren(...text.split(/(\s+)/).map((w) => {
     if (!w.trim()) return w;
     const e = document.createElement("span"); e.textContent = w; return e;
   }));
-  a.className = text.length > 220 || text.includes("\n") ? "long" : text.length > 60 ? "mid" : "";
+  a.className = text.length > 220 || text.includes("\n") ? "long" : text.length > 70 ? "mid" : "";
   $("talk").scrollTop = 0;
-  $("shotLink").hidden = !image;
-  if (image) { $("shot").src = image; $("shotLink").href = image; }
 }
+
+/* ---------- Chat ---------- */
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+// Links und **fett** in einer Zeile. Alles bleibt Text, nie HTML.
+function inline(text) {
+  return text.split(/(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]|\*\*[^*\n]+\*\*|`[^`\n]+`)/).map((t, i) => {
+    if (i % 2 === 0) return t.replace(/\*\*/g, "");
+    if (t.startsWith("**")) return el("strong", "", t.slice(2, -2));
+    if (t.startsWith("`")) return el("code", "", t.slice(1, -1));
+    const m = t.match(/^\[(.+)\]\((.+)\)$/), a = el("a", "", m ? m[1] : t.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60));
+    a.href = m ? m[2] : t; a.target = "_blank"; a.rel = "noreferrer";
+    return a;
+  });
+}
+function rich(text) {
+  const out = [];
+  text.split(/^```.*$/m).forEach((part, i) => {
+    if (i % 2) {
+      const b = el("button", "", "Kopieren"), code = part.replace(/^\n|\n$/g, "");
+      b.type = "button";
+      b.onclick = () => copy(code, b);
+      out.push(el("div", "code", b, el("pre", "", code)));
+      return;
+    }
+    let list = null, para = [];
+    const flush = () => { if (para.length) out.push(el("p", "", ...inline(para.join("\n")))); para = []; };
+    for (const l of part.split("\n")) {
+      const item = l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/), head = l.match(/^#{1,4}\s+(.*)$/);
+      if (item) { flush(); if (!list) out.push(list = el("ul")); list.append(el("li", "", ...inline(item[1]))); continue; }
+      list = null;
+      if (head) { flush(); out.push(el("h4", "", ...inline(head[1]))); } else if (l.trim()) para.push(l); else flush();
+    }
+    flush();
+  });
+  return out;
+}
+async function copy(text, b) {
+  const old = b.textContent;
+  try { await navigator.clipboard.writeText(text); b.textContent = "Kopiert"; } catch { b.textContent = "Ging nicht"; }
+  setTimeout(() => { b.textContent = old; }, 2000);
+}
+function addMessage(who, text, more, image) {
+  $("empty").hidden = true;
+  const m = el("div", "msg " + who, ...(who === "me" ? [text] : [el("p", "", text), ...rich(more || "")]));
+  if (image) {
+    const i = el("img"), a = el("a", "", i);
+    i.src = image; i.alt = "Dein Bildschirm"; a.href = image; a.download = "Bildschirm.jpg"; m.append(a);
+  }
+  const c = $("chat");
+  c.append(m);
+  while (c.querySelectorAll(".msg").length > 200) c.querySelector(".msg").remove();
+  // Lange Antworten von oben lesen, sonst ans Ende.
+  c.scrollTop = m.offsetHeight > c.clientHeight ? m.offsetTop - c.offsetTop : c.scrollHeight;
+  if (more) { tab("chat"); if (innerWidth <= 1080) document.body.dataset.panel = "side"; }
+}
+function tab(name) {
+  $("tabChat").setAttribute("aria-selected", name === "chat"); $("tabWork").setAttribute("aria-selected", name === "work");
+  $("chat").hidden = name !== "chat"; $("work").hidden = name !== "work";
+}
+$("tabChat").onclick = () => tab("chat"); $("tabWork").onclick = () => tab("work");
+function panel(name) {
+  const now = document.body.dataset.panel === name ? "" : name;
+  document.body.dataset.panel = now;
+  $("showSystem").setAttribute("aria-pressed", now === "system"); $("showSide").setAttribute("aria-pressed", now === "side");
+  if (now === "system") stats();
+}
+$("showSystem").onclick = () => panel("system"); $("showSide").onclick = () => panel("side");
+
+/* ---------- Ablauf ---------- */
+function showStep(e) {
+  $("noSteps").hidden = true;
+  let li = e.id && document.getElementById("s" + e.id);
+  if (!li) {
+    const d = e.time ? new Date(e.time) : new Date();
+    const same = d.toDateString() === new Date().toDateString();
+    li = el("li", "", el("span", "", e.text), el("time", "", d.toLocaleString("de-DE", same ? { hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "2-digit" })));
+    if (e.id) li.id = "s" + e.id;
+    $("steps").prepend(li);
+    while ($("steps").children.length > 200) $("steps").lastChild.remove();
+  }
+  li.className = e.state;
+  if (e.detail) li.firstChild.append(el("small", "", e.detail));
+}
+function showPlan(steps) {
+  $("planBox").hidden = !steps?.length;
+  $("plan").replaceChildren(...(steps || []).map((s) => el("li", { "läuft": "run", fertig: "ok" }[s.state] || "", el("span", "", s.text))));
+}
+
+/* ---------- PC-Werte ---------- */
+async function stats() {
+  if (document.hidden || !key || !$("system").offsetParent) return;
+  try {
+    const s = await api("api/stats");
+    for (const k of ["cpu", "ram", "disk"]) { $(k).textContent = s[k] + " %"; $(k + "Bar").value = s[k]; }
+    $("song").textContent = s.music || "Es läuft nichts";
+    $("procs").replaceChildren(...(s.procs || []).map((p) => el("li", "", el("b", "", p.name), el("span", "", p.cpu + " %"), el("span", "", p.mb + " MB"))));
+  } catch { /* beim nächsten Mal */ }
+}
+setInterval(stats, 3000); addEventListener("visibilitychange", stats);
 
 /* ---------- Sprechen ---------- */
 const synth = window.speechSynthesis;
 let voices = [];
-const niceVoices = ["Conrad", "Killian", "Florian", "Markus", "Stefan", "Martin", "Viktor", "Yannick"];
+const niceVoices = ["FlorianMultilingual", "Conrad", "Killian", "Florian", "Markus", "Stefan", "Martin", "Viktor", "Yannick"];
 function loadVoices() {
   voices = (synth?.getVoices() || []).filter((v) => v.lang.toLowerCase().startsWith("de"));
 }
@@ -137,11 +237,11 @@ function stopMeter() {
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canListen = SR && window.isSecureContext;
-let rec = null, wake = store.get("wake") === "1" && Boolean(SR);
+let rec = null;
 
 function stopRec() { const r = rec; rec = null; if (r) { r.onend = r.onresult = r.onerror = null; r.abort(); } }
 
-function listen(keepAnswer) {
+function listen(hint) {
   if (!canListen) {
     $("input").focus();
     $("status").textContent = "Dieser Browser kann nicht zuhören. Installiere Edge oder Chrome.";
@@ -162,7 +262,8 @@ function listen(keepAnswer) {
   r.onend = () => {
     if (rec !== r) return;
     rec = null;
-    if (final.trim()) return void send(final);
+    if (final.trim()) return void (question ? voiceAnswer(final) : send(final));
+    if (question) return setState("idle");
     setState("idle", {
       "not-allowed": "Das Mikrofon ist gesperrt. Erlaube es im Browser.",
       "service-not-allowed": "Das Mikrofon ist gesperrt. Erlaube es im Browser.",
@@ -172,8 +273,8 @@ function listen(keepAnswer) {
     if (!["not-allowed", "service-not-allowed", "audio-capture"].includes(problem)) setTimeout(watch, 600);
   };
   $("heard").textContent = "";
-  if (keepAnswer !== true) showAnswer("");
-  setState("listening", keepAnswer === true ? "Ja oder Nein?" : "");
+  if (!hint) showAnswer("");
+  setState("listening", hint || "");
   try { r.start(); } catch { rec = null; setState("idle"); }
 }
 
@@ -181,7 +282,7 @@ function listen(keepAnswer) {
 let watchTimer = 0, fails = 0;
 function watch() {
   clearTimeout(watchTimer);
-  if (!wake || !canListen || rec || state !== "idle") return;
+  if (!wake || !canListen || rec || question || !["idle", "thinking"].includes(state)) return;
   const r = rec = new SR();
   r.lang = "de-DE"; r.continuous = true; r.interimResults = false;
   const began = Date.now();
@@ -207,39 +308,94 @@ function watch() {
 }
 
 /* ---------- Befehl schicken ---------- */
-let busy = false;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function run(text) {
+  const { id } = await api("api/say", { text });
+  for (let misses = 0; ;) {
+    try {
+      const r = await api("api/reply?id=" + id);
+      if (r) return r;
+      misses = 0;
+    } catch (e) {
+      if (!(e instanceof TypeError) || ++misses > 5) throw e;
+      await pause(1500);
+    }
+  }
+}
 async function send(text, quiet) {
   text = text.trim();
-  if (!text || busy) return;
-  busy = true;
+  if (!text) return;
+  const beside = busy; // während einer Aufgabe: Stopp, lauter, leiser …
   hush(); stopRec();
+  if (!quiet) addMessage("me", text);
   $("heard").textContent = text; showAnswer("");
+  if (!beside) { setBusy(true); showPlan(); }
   setState("thinking");
   let reply;
-  try { reply = await api("api/say", { text }); }
+  try { reply = await run(text); }
   catch (e) { reply = { text: e instanceof TypeError ? "Jarvis ist aus. Öffne ihn über das Symbol auf dem Desktop." : e.message }; }
-  busy = false;
-  showAnswer(reply.text, reply.image);
-  if (quiet) { setState("idle"); return; }
+  if (!beside) setBusy(false);
+  if (!quiet) addMessage("bot", reply.text, reply.more, reply.image);
+  showAnswer(reply.text);
+  if (quiet) { setState("idle"); setTimeout(stats, 600); return; }
   const finished = await speak(reply.text);
-  if (finished && reply.ask && canListen) listen(true); else if (state === "idle") watch();
+  if (finished && reply.ask && canListen && !question) listen("Ich höre auf deine Antwort"); else watch();
 }
+async function stopAll() {
+  hush(); stopRec();
+  try { await api("api/stop", {}); } catch { /* dann läuft nichts */ }
+}
+$("stop").onclick = stopAll;
 
-$("orb").onclick = () => {
+$("orb").onclick = $("mic").onclick = () => {
   if (state === "listening") { stopRec(); setState("idle"); watch(); }
   else if (state === "speaking") { hush(); watch(); }
-  else if (state === "idle") listen();
+  else listen();
 };
 $("form").onsubmit = (e) => {
   e.preventDefault();
   const t = $("input").value;
-  if (!t.trim() || busy) return;
+  if (!t.trim()) return;
   $("input").value = "";
   send(t);
 };
+document.querySelectorAll("[data-try]").forEach((b) => { b.onclick = () => send(b.textContent); });
+
+/* ---------- Rückfragen ---------- */
+let question = null;
+async function askUser(e) {
+  if (question?.id === e.id) return;
+  question = e;
+  $("askText").textContent = e.text; $("askDetail").textContent = e.detail || "";
+  $("askHint").textContent = canListen ? "Du kannst auch Ja oder Nein sagen." : "";
+  hush(); stopRec();
+  if ($("settings").open) $("settings").close();
+  if (!$("ask").open) $("ask").showModal();
+  $("askNo").focus();
+  const done = await speak(e.text);
+  if (done && question === e && canListen) listen("Ja oder Nein?");
+}
+async function answerUser(yes) {
+  const q = question;
+  if (!q) return;
+  closeQuestion();
+  try { await api("api/confirm", { id: q.id, yes }); } catch { /* schon erledigt */ }
+}
+function closeQuestion() { question = null; $("heard").textContent = ""; hush(); stopRec(); if ($("ask").open) $("ask").close(); setState("idle"); watch(); }
+function voiceAnswer(text) {
+  const t = text.toLowerCase().replace(/[.,!?]/g, " ").trim();
+  if (/^(?:stopp?|abbrechen)$/.test(t)) { answerUser(false); return stopAll(); }
+  if (/^(?:nein|nee|nö|ne|lass|nicht)(?=\s|$)/.test(t)) return answerUser(false);
+  if (/^(?:ja|jo|jep|jawohl|okay|ok|klar|mach das|gerne?)(?=\s|$)/.test(t) && !/\b(?:nicht|nein|kein\w*|aber|warte)\b/.test(t)) return answerUser(true);
+  listen("Das habe ich nicht verstanden. Ja oder Nein?");
+}
+$("askYes").onclick = () => answerUser(true); $("askNo").onclick = () => answerUser(false);
+$("ask").addEventListener("cancel", (e) => { e.preventDefault(); answerUser(false); });
+
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]") || e.target.matches("input, button, a")) return;
   if (e.code === "Space") { e.preventDefault(); $("orb").click(); }
+  if (e.key === "Escape") { if (busy) stopAll(); else if (state !== "idle") { hush(); stopRec(); setState("idle"); watch(); } }
 });
 
 /* ---------- Meldungen vom PC ---------- */
@@ -272,18 +428,29 @@ if (key) {
       if (offline) { offline = false; showAnswer("Was soll ich tun?"); }
       return;
     }
+    if (e.type === "confirm") return void askUser(e);
+    if (e.type === "confirmed") { if (question?.id === e.id) closeQuestion(); return; }
+    if (e.type === "step") {
+      showStep(e);
+      if (e.state === "run") { doing = e.text; if (state === "thinking") $("status").textContent = doing; }
+      return;
+    }
+    if (e.type === "plan") { showPlan(e.plan); if (!$("chat").querySelector(".msg.me:last-child .code")) tab("work"); return; }
+    if (e.type === "note") { doing = e.text; if (state === "thinking") $("status").textContent = doing; return; }
+    if (e.type === "changed") { loadSettings(); $("spotState").textContent = e.text; return; }
     if (e.type === "update") {
       $("updText").textContent = "Version " + e.text + " ist da."; $("update").hidden = false;
       return;
     }
-    if (e.type === "listen") { if (!busy && state !== "listening") listen(); return; }
-    if (busy || state === "listening") { chime(); showAnswer(e.text); return; }
+    if (e.type === "listen") { if (state !== "listening" && !question) listen(); return; }
+    addMessage("bot", e.text);
+    if (busy || question || state === "listening") { chime(); return; }
     stopRec(); $("heard").textContent = ""; showAnswer(e.text); chime();
     setTimeout(async () => { if (state === "idle") { await speak(e.text); watch(); } }, 1000);
   };
 } else showAnswer("Bitte öffne Jarvis über das Symbol auf dem Desktop.");
 
-document.querySelectorAll("#remote button").forEach((b) => { b.onclick = () => send(b.dataset.say, true); });
+document.querySelectorAll("[data-say]").forEach((b) => { b.onclick = () => send(b.dataset.say, true); });
 $("updBtn").onclick = async () => {
   $("updBtn").disabled = true; $("updText").textContent = "Wird aktualisiert";
   try { await api("api/update", {}); setTimeout(() => { $("updBtn").disabled = false; }, 15000); }
@@ -291,38 +458,103 @@ $("updBtn").onclick = async () => {
 };
 
 /* ---------- Einstellungen ---------- */
+let last = null;
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => b.closest("dialog").close(); });
-$("openSettings").onclick = async () => {
-  $("setError").textContent = "";
-  try { fillSettings(await api("api/settings")); $("settings").showModal(); } catch (e) { showAnswer(e.message); }
-};
-function options(el, list, value) {
-  el.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === value)));
+function page(name) {
+  document.querySelectorAll("[data-page]").forEach((b) => b.setAttribute("aria-selected", b.dataset.page === name));
+  document.querySelectorAll(".page").forEach((p) => { p.hidden = p.id !== "p-" + name; });
+  document.querySelector(".pages").scrollTop = 0;
+}
+document.querySelectorAll("[data-page]").forEach((b) => { b.onclick = () => page(b.dataset.page); });
+async function openSettings(name) {
+  $("setError").textContent = ""; $("spotState").textContent = "";
+  try { fillSettings(await api("api/settings")); page(name); $("settings").showModal(); } catch (e) { showAnswer(e.message); }
+}
+$("openSettings").onclick = () => openSettings("general");
+$("addKey").onclick = () => openSettings("links");
+function options(box, list, value) {
+  box.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === value)));
+}
+// Was auch außerhalb des Einstellungsfensters sichtbar ist.
+function apply(s) {
+  last = s;
+  $("control").checked = s.control; document.body.classList.toggle("off", !s.control);
+  $("needKey").hidden = s.hasKey;
+  wake = s.wake && Boolean(SR);
+}
+function spotifyText(s) {
+  $("spotBtn").textContent = s.spotify ? "Trennen" : "Verbinden";
+  if (s.spotify) $("spotState").textContent = "Spotify ist verbunden.";
 }
 function fillSettings(s) {
+  apply(s); spotifyText(s);
   $("sName").value = s.name; $("sCity").value = s.city; $("sAuto").checked = s.autostart; $("sWake").checked = wake; $("sWake").disabled = !SR;
   $("sKey").value = ""; $("sKey").placeholder = s.hasKey ? "Ist gespeichert" : "sk-ant-…"; $("delKey").hidden = !s.hasKey;
+  $("sLimit").value = s.limit; $("spent").textContent = "Diesen Monat bisher ungefähr " + s.spent.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " Dollar. Die genaue Summe steht bei Claude.";
+  $("sSpot").value = s.spotifyClient; $("redirect").textContent = s.spotifyRedirect;
   options($("sModel"), Object.entries(s.models).sort((a, b) => (b[0].includes("opus") - a[0].includes("opus")) || (b[0].includes("sonnet") - a[0].includes("sonnet"))), s.model);
   options($("sVoice"), voices.length ? voices.map((v) => [v.name, v.name.replace(/^Microsoft | Online \(Natural\)| - German.*$/g, "")]) : [["", "Keine deutsche Stimme gefunden"]], voice()?.name);
+  $("rights").replaceChildren(...s.rights.map((r) => {
+    const f = el("fieldset", "", el("div", "name", r.name, el("span", "hint", r.info)));
+    f.setAttribute("aria-label", r.name);
+    f.append(el("div", "pick", ...r.levels.map((l) => {
+      const i = el("input"); i.type = "radio"; i.name = "r-" + r.id; i.value = l; i.checked = l === r.level;
+      return el("label", "", i, el("span", "", { erlaubt: "Erlaubt", fragen: "Fragen", aus: "Aus" }[l]));
+    })));
+    return f;
+  }));
+  showFacts(s.memory);
+}
+function showFacts(list) {
+  $("facts").replaceChildren(...(list || []).map((f) => {
+    const b = el("button", "quiet", "Löschen"); b.type = "button";
+    b.onclick = async () => { try { showFacts((await api("api/memory?id=" + f.id, undefined, "DELETE")).memory); } catch (e) { $("setError").textContent = e.message; } };
+    return el("li", "", el("span", "", f.text), b);
+  }));
+  if (!list?.length) $("facts").append(el("li", "", el("span", "hint", "Noch nichts.")));
+}
+async function loadSettings() {
+  const s = await api("api/settings");
+  if ($("settings").open) { apply(s); spotifyText(s); } else apply(s);
+  return s;
 }
 $("setForm").onsubmit = async (e) => {
   e.preventDefault();
-  const body = { name: $("sName").value, city: $("sCity").value, model: $("sModel").value, autostart: $("sAuto").checked };
+  const rights = {};
+  last.rights.forEach((r) => { rights[r.id] = $("setForm").elements["r-" + r.id].value; });
+  const body = { name: $("sName").value, city: $("sCity").value, model: $("sModel").value, autostart: $("sAuto").checked, wake: $("sWake").checked, limit: Number($("sLimit").value) || 0, spotifyClient: $("sSpot").value, rights };
   if ($("sKey").value.trim()) body.key = $("sKey").value.trim();
   try {
-    await api("api/settings", body);
+    apply(await api("api/settings", body));
     if ($("sVoice").value) store.set("voice", $("sVoice").value);
-    wake = $("sWake").checked; store.set("wake", wake ? "1" : "0");
     if (!wake) stopRec();
     $("settings").close(); setState("idle"); watch();
   } catch (err) { $("setError").textContent = err.message; }
 };
+$("control").onchange = async () => {
+  try { apply(await api("api/settings", { control: $("control").checked })); } catch (e) { $("control").checked = !$("control").checked; showAnswer(e.message); }
+};
+$("tryVoice").onclick = () => {
+  synth?.cancel();
+  const u = new SpeechSynthesisUtterance("Guten Tag. Ich bin Jarvis und stehe dir zur Verfügung.");
+  u.lang = "de-DE"; u.rate = 1.05; u.voice = voices.find((v) => v.name === $("sVoice").value) || null; synth?.speak(u);
+};
+$("copyRedirect").onclick = () => copy($("redirect").textContent, $("copyRedirect"));
+$("spotBtn").onclick = async () => {
+  $("setError").textContent = "";
+  try {
+    if (last.spotify) { fillSettings(await api("api/spotify", { off: true })); $("spotState").textContent = "Spotify ist getrennt."; return; }
+    apply(await api("api/settings", { spotifyClient: $("sSpot").value }));
+    await api("api/spotify", {});
+    $("spotState").textContent = "Melde dich jetzt im Browser bei Spotify an.";
+  } catch (e) { $("setError").textContent = e.message; }
+};
 $("delKey").onclick = async () => {
-  try { await api("api/settings", { key: "" }); $("delKey").hidden = true; $("sKey").placeholder = "sk-ant-…"; } catch (e) { $("setError").textContent = e.message; }
+  try { apply(await api("api/settings", { key: "" })); $("delKey").hidden = true; $("sKey").placeholder = "sk-ant-…"; } catch (e) { $("setError").textContent = e.message; }
 };
 $("quit").onclick = async () => {
   try { await api("api/quit", {}); } catch { /* ist schon weg */ }
-  $("settings").close(); stopRec(); wake = false; showAnswer("Jarvis ist aus. Du kannst das Fenster schließen."); setState("idle", ""); window.close();
+  $("settings").close(); stopRec(); wake = false; showAnswer("Jarvis ist aus. Du kannst das Fenster schließen."); setState("idle", " "); window.close();
 };
 
 /* ---------- Selbsttest ---------- */
@@ -342,9 +574,19 @@ $("check").onclick = async () => {
   } catch (e) { $("setError").textContent = e.message; }
   $("check").disabled = false; $("check").textContent = "Selbsttest starten";
 };
-$("copyCheck").onclick = async () => {
-  try { await navigator.clipboard.writeText(report); $("copyCheck").textContent = "Kopiert"; } catch { $("copyCheck").textContent = "Kopieren ging nicht"; }
-  setTimeout(() => { $("copyCheck").textContent = "Ergebnis kopieren"; }, 2000);
-};
+$("copyCheck").onclick = () => copy(report, $("copyCheck"));
 
-setState("idle"); watch();
+/* ---------- Start ---------- */
+(async () => {
+  setState("idle");
+  if (!key) return;
+  try {
+    let s = await loadSettings();
+    if (!s.wake && store.get("wake") === "1") apply(s = await api("api/settings", { wake: true })); // aus Version 2 übernehmen
+    store.set("wake", "0");
+    const h = new Date().getHours(), hi = h < 5 || h >= 18 ? "Guten Abend" : h < 11 ? "Guten Morgen" : "Guten Tag";
+    if (!$("answer").textContent && state === "idle" && !busy) showAnswer(hi + (s.name ? ", " + s.name : "") + ". Was soll ich tun?");
+    for (const e of await api("api/log")) showStep({ text: e.what, state: e.ok ? "ok" : "fail", detail: e.result, time: e.time });
+  } catch (e) { showAnswer(e instanceof TypeError ? "Jarvis ist aus. Öffne ihn über das Symbol auf dem Desktop." : e.message); }
+  stats(); setState(state); watch();
+})();

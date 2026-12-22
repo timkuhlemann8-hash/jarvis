@@ -55,7 +55,7 @@ func (j *Jarvis) parseMusic(t string) (Call, bool) {
 	if !sure && reService.MatchString(rest) && !strings.Contains(rest, " ") {
 		return Call{}, false
 	}
-	if reLiked.MatchString(rest) {
+	if reLiked.MatchString(rest) && !reFavArtist.MatchString(rest) {
 		return Call{Name: "play_music", Args: Args{"query": "liked"}}, true
 	}
 	service := "spotify"

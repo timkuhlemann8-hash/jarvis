@@ -4,62 +4,110 @@ import (
 	"context"
 	"errors"
 	"log"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
-type pendingAction struct {
-	command string
-	expires time.Time
-}
-
 // Jarvis hält den Zustand. mu sorgt dafür, dass Befehle nacheinander laufen.
 type Jarvis struct {
-	cfg *Config
-	pc  Desktop
-	hub *Hub
+	cfg     *Config
+	pc      Desktop
+	hub     *Hub
+	journal *journal
+	memory  *memory
+	spotify *spotify
 
-	mu       sync.Mutex
+	mu       sync.Mutex // schützt alles bis zur Leerzeile
 	lastUsed time.Time
-	pending  *pendingAction
 	brain    brain
+	granted  map[string]bool // für diese Aufgabe erlaubt
+	scale    float64         // Bildschirm im Verhältnis zum letzten Bild
+	hidden   bool            // eigenes Fenster ist gerade aus dem Weg
+
+	runMu  sync.Mutex
+	cancel context.CancelFunc // bricht die laufende Aufgabe ab
+
+	askMu  sync.Mutex
+	asking *question
 
 	timerMu sync.Mutex
 	timers  []*timerEntry
 }
 
+func newJarvis(cfg *Config, pc Desktop, hub *Hub) *Jarvis {
+	dir := filepath.Dir(cfg.path)
+	return &Jarvis{lastUsed: time.Now(), cfg: cfg, pc: pc, hub: hub, journal: openJournal(dir), memory: openMemory(dir), spotify: &spotify{cfg: cfg, pc: pc}}
+}
+
 type Reply struct {
 	Text  string
+	More  string // steht nur im Chat, wird nicht vorgelesen
 	Image []byte
-	Ask   bool // Jarvis wartet auf Ja/Nein
+	Ask   bool // Jarvis wartet auf eine Antwort
 }
+
+var (
+	reStop  = regexp.MustCompile(`(?i)^(?:stopp?|halt|abbrechen|brich ab|hör auf|aufhören|abbruch)$`)
+	quickly = map[string]bool{"volume": true, "media": true, "timer_list": true, "timer": true} // geht auch neben einer Aufgabe
+)
 
 func (j *Jarvis) Handle(ctx context.Context, text string) (r Reply) {
 	defer func() { log.Printf("Befehl %q -> %q", text, r.Text) }()
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	defer func() { j.lastUsed = time.Now() }()
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return Reply{Text: "Ich habe nichts gehört."}
 	}
 
-	if p := j.pending; p != nil {
-		j.pending = nil
-		answer := cleanInput(text)
-		if time.Now().Before(p.expires) {
-			switch {
-			case reYes.MatchString(answer):
-				if err := j.pc.Power(p.command); err != nil {
-					return Reply{Text: errText(err)}
-				}
-				return Reply{Text: "Okay, in 20 Sekunden geht es los. Sag Abbrechen, wenn du es dir anders überlegst."}
-			case reNo.MatchString(answer):
-				return Reply{Text: "Okay, der PC bleibt an."}
+	// Eine offene Frage und Stopp gelten der laufenden Aufgabe.
+	plain := cleanInput(text)
+	if q := j.openQuestion(); q != nil {
+		switch {
+		case reYes.MatchString(plain):
+			j.answer(q.ID, true)
+			return Reply{Text: "Okay."}
+		case reNo.MatchString(plain):
+			j.answer(q.ID, false)
+			return Reply{Text: "Okay, dann nicht."}
+		}
+		return Reply{Text: "Sag bitte erst Ja oder Nein. " + q.Text, Ask: true}
+	}
+	if !j.mu.TryLock() {
+		if reStop.MatchString(plain) && j.Stop() {
+			return Reply{Text: "Okay, ich höre auf."}
+		}
+		if calls := j.parseLocal(text); len(calls) == 1 && quickly[calls[0].Name] {
+			r, err := j.runLocal(ctx, calls)
+			if err != nil {
+				r.Text = errText(err)
+			}
+			return r
+		}
+		free := false
+		for range 100 { // kurze Befehle abwarten
+			if sleep(ctx, 100*time.Millisecond) != nil {
+				return Reply{Text: errStopped.Error()}
+			}
+			if free = j.mu.TryLock(); free {
+				break
 			}
 		}
+		if !free {
+			return Reply{Text: "Ich bin noch mit der letzten Aufgabe beschäftigt. Sag Stopp, wenn ich aufhören soll."}
+		}
 	}
+	defer j.mu.Unlock()
+	defer func() { j.lastUsed = time.Now() }()
+	ctx, end := j.begin(ctx)
+	defer end()
+	j.granted, j.hidden = map[string]bool{}, false
+	defer func() {
+		if j.hidden {
+			j.pc.ShowSelf()
+		}
+	}()
 
 	key := j.cfg.Key()
 	calls := j.parseLocal(text)
@@ -74,16 +122,13 @@ func (j *Jarvis) Handle(ctx context.Context, text string) (r Reply) {
 				r.Text = strings.TrimSpace(r.Text + " " + errText(err))
 			}
 			j.brain.noteLocal(text, r.Text)
-			r.Ask = j.pending != nil
 			return r
 		}
 	}
 	if key == "" {
-		return Reply{Text: "Ich habe „" + text + "“ gehört, kann damit aber nichts anfangen. Sag zum Beispiel: Öffne Spotify und spiel Musik."}
+		return Reply{Text: "Ich habe „" + text + "“ gehört. Dafür brauche ich deinen Claude-Schlüssel, den du in den Einstellungen einträgst. Ohne ihn gehen zum Beispiel: Öffne Spotify und spiel Musik."}
 	}
-	r = j.ask(ctx, key, text)
-	r.Ask = j.pending != nil
-	return r
+	return j.ask(context.WithValue(ctx, claudeKey{}, true), key, text)
 }
 
 // idle sagt, ob ein Neustart gerade niemanden stört: kein Befehl, kein Timer.
@@ -121,6 +166,9 @@ func (j *Jarvis) runLocal(ctx context.Context, calls []Call) (Reply, error) {
 
 // errText lässt eigene deutsche Meldungen durch und versteckt technische.
 func errText(err error) string {
+	if errors.Is(err, errNo) {
+		return "Okay, dann lasse ich es."
+	}
 	s := err.Error()
 	if strings.HasSuffix(s, ".") || strings.HasSuffix(s, "?") {
 		return s
@@ -132,8 +180,17 @@ func errText(err error) string {
 // ---- Ereignisse an offene Fenster ----
 
 type Event struct {
-	Type string `json:"type"` // "alarm", "listen", "version" oder "update"
-	Text string `json:"text,omitempty"`
+	Type   string     `json:"type"` // alarm, listen, version, update, confirm, confirmed, step, plan, note, changed
+	Text   string     `json:"text,omitempty"`
+	ID     string     `json:"id,omitempty"`
+	Detail string     `json:"detail,omitempty"`
+	State  string     `json:"state,omitempty"` // bei step: run, ok, fail
+	Plan   []PlanStep `json:"plan,omitempty"`
+}
+
+type PlanStep struct {
+	Text  string `json:"text"`
+	State string `json:"state"` // offen, läuft, fertig
 }
 
 type Hub struct {
@@ -146,7 +203,7 @@ type Hub struct {
 func (h *Hub) add() chan Event {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	ch := make(chan Event, 16)
+	ch := make(chan Event, 64)
 	h.clients[ch] = true
 	for _, e := range h.missed {
 		select {
@@ -174,6 +231,24 @@ func (h *Hub) notify(e Event) {
 		default:
 		}
 	}
+}
+
+// notifyOrOpen öffnet zusätzlich das Fenster, wenn keins da ist. Neue Fenster
+// bekommen offene Fragen beim Verbinden, deshalb wird hier nichts aufgehoben.
+func (h *Hub) notifyOrOpen(e Event) {
+	h.notify(e)
+	h.mu.Lock()
+	empty, open := len(h.clients) == 0, h.onEmpty
+	h.mu.Unlock()
+	if empty && open != nil {
+		open()
+	}
+}
+
+func (h *Hub) empty() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients) == 0
 }
 
 func (h *Hub) alarm(text string) { h.send(Event{Type: "alarm", Text: text}) }

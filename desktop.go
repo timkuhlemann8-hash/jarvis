@@ -1,5 +1,10 @@
 package main
 
+import (
+	"context"
+	"image"
+)
+
 // Desktop kapselt alles, was wirklich am PC passiert.
 type Desktop interface {
 	Apps() []App
@@ -19,7 +24,20 @@ type Desktop interface {
 	Power(command string) error
 	ShowDesktop() error
 	SetClipboard(text string) error
-	Screenshot() ([]byte, error) // JPEG
+	Capture() (*image.RGBA, error) // Hauptbildschirm in voller Größe
+	MoveMouse(x, y int) error
+	MouseButton(button string, down bool) error
+	Wheel(dx, dy int) error
+	Cursor() (x, y int)
+	Key(name string, down bool) error
+	TypeRaw(text string) error // ins vorderste Fenster, Zeilenumbruch = Enter
+	Windows() []string
+	OpenSpotify() error
+	Trash(paths []string) error // nur in den Papierkorb
+	Command(ctx context.Context, script, dir string) (string, error)
+	ShowSelf() // eigenes Fenster nach vorne
+	HideSelf()
+	Stats() Stats
 	Status() (string, error)
 	Check() []CheckLine
 	Autostart() bool
@@ -27,6 +45,21 @@ type Desktop interface {
 }
 
 type App struct{ Name, ID string }
+
+// Stats sind die Werte für die Anzeige im Fenster.
+type Stats struct {
+	CPU   int    `json:"cpu"`
+	RAM   int    `json:"ram"`
+	Disk  int    `json:"disk"`
+	Music string `json:"music"`
+	Procs []Proc `json:"procs"`
+}
+
+type Proc struct {
+	Name string `json:"name"`
+	CPU  int    `json:"cpu"`
+	MB   int    `json:"mb"`
+}
 
 // CheckLine ist ein Ergebnis des Selbsttests.
 type CheckLine struct {

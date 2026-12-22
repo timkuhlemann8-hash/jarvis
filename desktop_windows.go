@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"image"
-	"image/jpeg"
 	"io/fs"
 	"log"
 	"os"
@@ -22,8 +20,6 @@ import (
 	_ "embed"
 
 	"fyne.io/systray"
-	"github.com/kbinani/screenshot"
-	"golang.org/x/image/draw"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -68,6 +64,7 @@ type winDesktop struct {
 	mu     sync.Mutex
 	apps   []App
 	loaded time.Time
+	meter  meter
 }
 
 func newDesktop() Desktop { return &winDesktop{} }
@@ -335,31 +332,11 @@ func (d *winDesktop) SetClipboard(text string) error {
 
 // ---- Bildschirm und Zustand ----
 
-func (d *winDesktop) Screenshot() ([]byte, error) {
-	if screenshot.NumActiveDisplays() == 0 {
-		return nil, errors.New("Ich sehe keinen Bildschirm.")
-	}
-	img, err := screenshot.CaptureDisplay(0)
-	if err != nil {
-		return nil, errors.New("Der Bildschirm lässt sich gerade nicht aufnehmen. Vielleicht ist der PC gesperrt.")
-	}
-	var src image.Image = img
-	if w := img.Bounds().Dx(); w > 1568 {
-		dst := image.NewRGBA(image.Rect(0, 0, 1568, img.Bounds().Dy()*1568/w))
-		draw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Src, nil)
-		src = dst
-	}
-	var b bytes.Buffer
-	err = jpeg.Encode(&b, src, &jpeg.Options{Quality: 82})
-	return b.Bytes(), err
-}
-
 func cpuLoad() int {
 	read := func() (idle, total uint64) {
 		var i, k, u windows.Filetime
 		pSysTimes.Call(uintptr(unsafe.Pointer(&i)), uintptr(unsafe.Pointer(&k)), uintptr(unsafe.Pointer(&u)))
-		v := func(f windows.Filetime) uint64 { return uint64(f.HighDateTime)<<32 | uint64(f.LowDateTime) }
-		return v(i), v(k) + v(u) // Kernelzeit enthält die Leerlaufzeit
+		return ticks(i), ticks(k) + ticks(u) // Kernelzeit enthält die Leerlaufzeit
 	}
 	i1, t1 := read()
 	time.Sleep(400 * time.Millisecond)
@@ -372,22 +349,11 @@ func cpuLoad() int {
 
 func (d *winDesktop) Status() (string, error) {
 	s := fmt.Sprintf("Prozessor bei %d Prozent", cpuLoad())
-	var m struct {
-		Length, Load uint32
-		Total, Avail uint64
-		_            [5]uint64
+	if m := memoryLoad(); m > 0 {
+		s += fmt.Sprintf(", Arbeitsspeicher bei %d Prozent", m)
 	}
-	m.Length = uint32(unsafe.Sizeof(m))
-	if r, _, _ := pMemStatus.Call(uintptr(unsafe.Pointer(&m))); r != 0 {
-		s += fmt.Sprintf(", Arbeitsspeicher bei %d Prozent", m.Load)
-	}
-	var free, total, all uint64
-	drive := os.Getenv("SystemDrive")
-	if drive == "" {
-		drive = "C:"
-	}
-	if p, err := windows.UTF16PtrFromString(drive + `\`); err == nil && windows.GetDiskFreeSpaceEx(p, &free, &total, &all) == nil {
-		s += fmt.Sprintf(". Auf %s sind noch %d Gigabyte frei", drive, free>>30)
+	if free, total := diskSpace(); total > 0 {
+		s += fmt.Sprintf(". Auf %s sind noch %d Gigabyte frei", systemDrive(), free>>30)
 	}
 	var p struct {
 		AC, Flag, Percent, Saver byte
@@ -480,19 +446,23 @@ func browserPath() string {
 	return ""
 }
 
-func showWindow(url, dir string) {
+func showWindow(url, dir string, small bool) {
 	for _, w := range windowsList() {
 		if w.title == windowTitle {
-			focusWindow(w.h)
+			if !small {
+				focusWindow(w.h)
+			}
 			return
 		}
 	}
 	if p := browserPath(); p != "" {
 		c := exec.Command(p, "--app="+url, "--user-data-dir="+filepath.Join(dir, "fenster"),
-			"--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--window-size=480,820")
+			"--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--window-size=1240,800",
+			// Sonst schläft das Fenster im Hintergrund ein und hört nicht mehr zu.
+			"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows")
 		if c.Start() == nil {
 			go c.Wait()
-			brandSoon()
+			brandSoon(small)
 			return
 		}
 	}
@@ -503,7 +473,7 @@ func showWindow(url, dir string) {
 
 // brandSoon wartet auf das neue Fenster. Der Browser setzt beim Start eigene
 // Taskleisten-Angaben, deshalb wird mehrmals nachgelegt.
-func brandSoon() {
+func brandSoon(small bool) {
 	exe, err := os.Executable()
 	if err != nil {
 		return
@@ -514,6 +484,9 @@ func brandSoon() {
 			if w.title == windowTitle {
 				if err := brandWindow(w.h, exe); err != nil {
 					log.Print("Taskleiste: ", err)
+				}
+				if small && hits == 0 {
+					pShowWindow.Call(uintptr(w.h), 7 /* minimiert, ohne den Fokus zu nehmen */)
 				}
 				hits++
 			}

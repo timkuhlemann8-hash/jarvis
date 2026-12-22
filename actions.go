@@ -16,13 +16,44 @@ import (
 )
 
 type Result struct {
-	Text  string
-	Image []byte
+	Text    string
+	Image   []byte // JPEG
+	PDF     []byte
+	Private bool // nur für Claude, nicht im Chat zeigen
 }
 
 type Args map[string]any
 
 func (a Args) str(k string) string { s, _ := a[k].(string); return strings.TrimSpace(s) }
+func (a Args) raw(k string) string { s, _ := a[k].(string); return s }
+func (a Args) flag(k string) bool  { b, _ := a[k].(bool); return b }
+
+func (a Args) list(k string) []string {
+	var out []string
+	switch l := a[k].(type) {
+	case []string:
+		return l
+	case []any:
+		for _, v := range l {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+	}
+	return out
+}
+
+func (a Args) items(k string) []Args {
+	var out []Args
+	l, _ := a[k].([]any)
+	for _, v := range l {
+		if m, ok := v.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 func (a Args) num(k string) int {
 	switch v := a[k].(type) {
 	case float64:
@@ -33,9 +64,44 @@ func (a Args) num(k string) int {
 	return 0
 }
 
+type claudeKey struct{}
+
+func byClaude(ctx context.Context) bool { return ctx.Value(claudeKey{}) != nil }
+
 // Do führt genau eine Aktion aus. Befehlserkennung und Claude nutzen beide
-// diesen Weg, damit für beide dieselben Grenzen gelten.
+// diesen Weg, damit für beide dieselben Rechte und dasselbe Protokoll gelten.
 func (j *Jarvis) Do(ctx context.Context, name string, a Args) (Result, error) {
+	what, id := describe(name, a), newToken()[:8]
+	silent := name == "plan" || name == "ask_user"
+	if !silent {
+		j.hub.notify(Event{Type: "step", ID: id, Text: what, State: "run"})
+	}
+	err := ctx.Err() // nach Stopp läuft nichts mehr an
+	if err == nil {
+		err = j.permit(ctx, name, a)
+	}
+	var r Result
+	if err == nil {
+		r, err = j.act(ctx, name, a)
+	}
+	if ctx.Err() != nil {
+		err = errStopped
+	}
+	state, note := "ok", ""
+	if err != nil {
+		state, note, r = "fail", shorten(err.Error(), 200), Result{}
+		if errors.Is(err, errNo) {
+			note = "Du hast Nein gesagt."
+		}
+	}
+	if !silent {
+		j.hub.notify(Event{Type: "step", ID: id, Text: what, State: state, Detail: note})
+		j.journal.add(logEntry{Time: time.Now(), By: map[bool]string{true: "Claude", false: "Befehl"}[byClaude(ctx)], What: what, OK: err == nil, Result: note})
+	}
+	return r, err
+}
+
+func (j *Jarvis) act(ctx context.Context, name string, a Args) (Result, error) {
 	switch name {
 	case "open_app":
 		return j.openApp(a.str("name"))
@@ -49,6 +115,11 @@ func (j *Jarvis) Do(ctx context.Context, name string, a Args) (Result, error) {
 		}
 		return Result{Text: a.str("name") + " wird geschlossen."}, nil
 	case "open_url":
+		if byClaude(ctx) && len(a.str("url")) > 300 { // lange Adressen könnten Daten nach draußen tragen
+			if err := j.confirm(ctx, "Darf ich diese lange Adresse öffnen?", shorten(a.str("url"), 1500)); err != nil {
+				return Result{}, err
+			}
+		}
 		return j.openURL(a.str("url"))
 	case "browser_search":
 		return j.browserSearch(a.str("query"), a.str("site"))
@@ -65,7 +136,7 @@ func (j *Jarvis) Do(ctx context.Context, name string, a Args) (Result, error) {
 	case "volume":
 		return j.volume(a.str("mode"), a.num("value"))
 	case "play_music":
-		return j.playMusic(a.str("query"), a.str("service"))
+		return j.playMusic(ctx, a.str("query"), a.str("service"))
 	case "window":
 		n := a.str("name")
 		done := map[string]string{"minimize": "Fenster ist klein.", "maximize": "Fenster ist groß.", "restore": "Fenster ist wieder normal.", "close": "Fenster wird geschlossen.", "focus": "Ist vorne.", "left": "Fenster ist links.", "right": "Fenster ist rechts."}[a.str("command")]
@@ -100,7 +171,7 @@ func (j *Jarvis) Do(ctx context.Context, name string, a Args) (Result, error) {
 		}
 		return Result{Text: l}, j.pc.Media(a.str("command"))
 	case "power":
-		return j.power(a.str("command"))
+		return j.power(ctx, a.str("command"))
 	case "timer":
 		return j.startTimer(a.num("seconds"), a.str("label"))
 	case "timer_list":
@@ -116,9 +187,50 @@ func (j *Jarvis) Do(ctx context.Context, name string, a Args) (Result, error) {
 			return Result{}, errors.New("Es gibt keinen Text zum Kopieren.")
 		}
 		return Result{Text: "Liegt in der Zwischenablage. Mit Strg+V einfügen."}, j.pc.SetClipboard(a.str("text"))
-	case "screenshot":
-		img, err := j.pc.Screenshot()
-		return Result{Text: "Das ist gerade auf deinem Bildschirm.", Image: img}, err
+	case "look_at_screen":
+		return j.look()
+	case "computer":
+		return j.computer(ctx, a)
+	case "list_windows":
+		l := j.pc.Windows()
+		if len(l) == 0 {
+			return Result{Text: "Es ist nichts offen."}, nil
+		}
+		return Result{Text: strings.Join(l, "\n")}, nil
+	case "close_apps":
+		return j.closeApps(ctx, a.list("names"))
+	case "list_folder":
+		return j.listFolder(a.str("path"))
+	case "read_file":
+		return j.readFile(a.str("path"), a.num("offset"))
+	case "write_file":
+		return j.writeFile(ctx, a.str("path"), a.raw("content"), a.str("mode"))
+	case "make_folder":
+		return j.makeFolder(a.str("path"))
+	case "move_files":
+		return j.moveFiles(ctx, a.items("moves"), a.flag("copy"))
+	case "delete_files":
+		return j.deleteFiles(ctx, a.list("paths"))
+	case "run_command":
+		return j.runCommand(ctx, a)
+	case "spotify":
+		return j.spotify.do(ctx, a)
+	case "remember":
+		return Result{Text: "Gemerkt."}, j.memory.add(a.str("text"))
+	case "forget":
+		return Result{Text: "Vergessen."}, j.memory.remove(a.str("id"))
+	case "plan":
+		var steps []PlanStep
+		for _, i := range a.items("steps") {
+			steps = append(steps, PlanStep{shorten(i.str("text"), 120), i.str("state")})
+		}
+		j.hub.notify(Event{Type: "plan", Plan: steps})
+		return Result{Text: "OK"}, nil
+	case "ask_user":
+		if err := j.confirm(ctx, shorten(a.str("question"), 300), strings.TrimSpace(a.raw("detail"))); err != nil {
+			return Result{}, err
+		}
+		return Result{Text: "Der Nutzer hat Ja gesagt."}, nil
 	case "show_desktop":
 		return Result{Text: "Desktop ist frei."}, j.pc.ShowDesktop()
 	case "pc_status":
@@ -270,13 +382,21 @@ func (j *Jarvis) openURL(raw string) (Result, error) {
 	return Result{Text: strings.TrimPrefix(u.Hostname(), "www.") + " ist offen."}, j.pc.OpenURL(u.String())
 }
 
-func (j *Jarvis) playMusic(q, service string) (Result, error) {
+func (j *Jarvis) playMusic(ctx context.Context, q, service string) (Result, error) {
 	if service == "youtube" {
 		if q == "" {
 			return Result{Text: "YouTube ist offen."}, j.pc.OpenURL("https://www.youtube.com")
 		}
 		// führt direkt zum ersten passenden Video, das von selbst losspielt
 		return Result{Text: "Ich spiele „" + q + "“ auf YouTube."}, j.pc.OpenURL("https://duckduckgo.com/?q=" + url.QueryEscape("!ducky site:youtube.com/watch "+q))
+	}
+	if j.spotify.connected() {
+		t, err := j.spotify.playText(ctx, q)
+		if err == nil || !errors.Is(err, errFallback) {
+			return Result{Text: t}, err
+		}
+	} else if reNewest.MatchString(q) || reFavArtist.MatchString(q) {
+		return Result{}, errors.New("Dafür muss Spotify in den Einstellungen verbunden sein.")
 	}
 	s, err := j.pc.PlayMusic(q, service)
 	return Result{Text: s}, err
@@ -317,10 +437,16 @@ func (j *Jarvis) browserSearch(q, site string) (Result, error) {
 var safeExt = map[string]bool{}
 
 func init() {
-	for _, e := range strings.Fields("pdf doc docx odt rtf txt md xls xlsx ods csv ppt pptx odp jpg jpeg png gif webp bmp heic tif tiff mp3 wav flac m4a aac ogg mp4 mov mkv avi webm wmv psd ai blend prproj aep srt epub") {
+	for _, e := range strings.Fields("pdf doc docx odt rtf txt md xls xlsx ods csv ppt pptx odp jpg jpeg png gif webp bmp heic tif tiff mp3 wav flac m4a aac ogg mp4 mov mkv avi webm wmv psd ai blend prproj aep srt epub html htm css json xml yaml yml log") {
 		safeExt["."+e] = true
 	}
+	for _, e := range strings.Fields("py js ts go java kt c h cpp hpp cs php rb rs lua sql sh bat ps1 ini toml zip") {
+		findExt["."+e] = true
+	}
 }
+
+// Diese Dateien findet und liest Jarvis, startet sie aber nicht.
+var findExt = map[string]bool{}
 
 func (j *Jarvis) roots() []string {
 	var out []string
@@ -359,7 +485,7 @@ func (j *Jarvis) findFiles(ctx context.Context, q string) (Result, error) {
 				return nil
 			}
 			n := strings.ToLower(d.Name())
-			if !safeExt[filepath.Ext(n)] {
+			if e := filepath.Ext(n); !safeExt[e] && !findExt[e] {
 				return nil
 			}
 			for _, w := range words {
@@ -428,12 +554,15 @@ func (j *Jarvis) volume(mode string, v int) (Result, error) {
 	return Result{Text: text}, j.pc.Volume(mode, v)
 }
 
-func (j *Jarvis) power(cmd string) (Result, error) {
-	ask := map[string]string{"shutdown": "herunterfahren", "restart": "neu starten"}
-	if verb, ok := ask[cmd]; ok {
-		// Wird erst ausgeführt, wenn der Nutzer selbst in der nächsten Nachricht Ja sagt.
-		j.pending = &pendingAction{command: cmd, expires: time.Now().Add(time.Minute)}
-		return Result{Text: "Soll ich den PC wirklich " + verb + "? Sag Ja oder Nein."}, nil
+func (j *Jarvis) power(ctx context.Context, cmd string) (Result, error) {
+	if verb, ok := map[string]string{"shutdown": "herunterfahren", "restart": "neu starten"}[cmd]; ok {
+		if err := j.confirm(ctx, "Soll ich den PC wirklich "+verb+"?", "Speichere vorher, was noch offen ist."); err != nil {
+			return Result{}, err
+		}
+		if err := j.pc.Power(cmd); err != nil {
+			return Result{}, err
+		}
+		return Result{Text: "Okay, in 20 Sekunden geht es los. Sag Abbrechen, wenn du es dir anders überlegst."}, nil
 	}
 	switch cmd {
 	case "lock":
@@ -443,7 +572,6 @@ func (j *Jarvis) power(cmd string) (Result, error) {
 		time.AfterFunc(3*time.Second, func() { _ = j.pc.Power("sleep") })
 		return Result{Text: "Gute Nacht. Der PC geht schlafen."}, nil
 	case "cancel":
-		j.pending = nil
 		if err := j.pc.Power(cmd); err != nil {
 			return Result{Text: "Es war nichts geplant."}, nil
 		}
@@ -675,4 +803,67 @@ func (j *Jarvis) weather(ctx context.Context, city string) (Result, error) {
 		s += fmt.Sprintf(" Heute bis %.0f Grad, Regenrisiko %.0f Prozent. Morgen %.0f bis %.0f Grad, %s.", d.Max[0], d.Rain[0], d.Min[1], d.Max[1], weatherWord(d.Code[1]))
 	}
 	return Result{Text: s}, nil
+}
+
+// ---- mehrere Programme, Befehle ----
+
+func (j *Jarvis) closeApps(ctx context.Context, names []string) (Result, error) {
+	if len(names) == 0 {
+		return Result{}, errors.New("Welche Programme soll ich schließen?")
+	}
+	if err := j.confirm(ctx, "Darf ich diese Programme schließen?", strings.Join(names, "\n")); err != nil {
+		return Result{}, err
+	}
+	var out []string
+	for _, n := range names {
+		k, err := j.pc.CloseApp(n)
+		switch {
+		case err != nil:
+			out = append(out, n+": "+err.Error())
+		case k == 0:
+			out = append(out, n+": war nicht offen")
+		default:
+			out = append(out, n+": wird geschlossen, fragt bei ungespeicherten Dateien selbst nach")
+		}
+	}
+	return Result{Text: strings.Join(out, "\n")}, nil
+}
+
+func (j *Jarvis) runCommand(ctx context.Context, a Args) (Result, error) {
+	cmd := strings.TrimSpace(a.raw("command"))
+	if cmd == "" {
+		return Result{}, errors.New("Es fehlt der Befehl.")
+	}
+	dir := j.pc.Folder("dokumente")
+	if d := a.str("folder"); d != "" {
+		p, err := j.place(d)
+		if err != nil {
+			return Result{}, err
+		}
+		dir = p
+	}
+	// Der Nutzer sieht den ganzen Befehl, nie nur eine Beschreibung davon.
+	detail := cmd + "\n\nOrdner: " + dir
+	if why := shorten(a.str("reason"), 200); why != "" {
+		detail += "\nWozu: " + why
+	}
+	if err := j.confirm(ctx, "Darf ich diesen Befehl auf deinem PC ausführen?", detail); err != nil {
+		return Result{}, err
+	}
+	sec := a.num("timeout")
+	if sec <= 0 {
+		sec = 120
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(min(sec, 900))*time.Second)
+	defer cancel()
+	out, err := j.pc.Command(ctx, cmd, dir)
+	if r := []rune(out); len(r) > 20000 {
+		out = string(r[:6000]) + "\n[… gekürzt …]\n" + string(r[len(r)-14000:])
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		out += "\n[Nach Zeitablauf beendet]"
+	} else if err != nil {
+		out += "\n[Fehler: " + err.Error() + "]"
+	}
+	return Result{Text: orElse(strings.TrimSpace(out), "Fertig, ohne Ausgabe.")}, nil
 }

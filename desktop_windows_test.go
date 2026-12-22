@@ -2,9 +2,10 @@ package main
 
 import (
 	"bytes"
-	"image/jpeg"
+	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -78,13 +79,12 @@ func TestWindowsCloseAndScreenshot(t *testing.T) {
 	for _, w := range windowsList() {
 		t.Logf("%q %q", w.title, w.proc)
 	}
-	img, err := d.Screenshot()
-	if err != nil {
+	if img, err := d.Capture(); err != nil || img.Bounds().Dx() < 640 {
 		t.Error(err)
-	} else if cfg, err := jpeg.DecodeConfig(bytes.NewReader(img)); err != nil || cfg.Width != 1568 {
-		t.Error(cfg, err)
+	} else if b, err := jpg(shrink(img, shotSize)); err != nil {
+		t.Error(err)
 	} else {
-		os.WriteFile("shot.jpg", img, 0o600)
+		os.WriteFile("shot.jpg", b, 0o600)
 	}
 	n, err := d.CloseApp("Editor")
 	if err != nil || n != 1 {
@@ -146,6 +146,109 @@ func TestWindowsControl(t *testing.T) {
 	if err := d.Window("focus", "gibtsnicht"); err == nil {
 		t.Error("Fehler fehlt")
 	}
+}
+
+func TestWindowsMouseAndKeys(t *testing.T) {
+	d := &winDesktop{}
+	if err := d.MoveMouse(120, 90); err != nil {
+		t.Fatal(err)
+	}
+	if x, y := d.Cursor(); x != 120 || y != 90 {
+		t.Error("Maus steht bei", x, y)
+	}
+	c := exec.Command("notepad.exe")
+	if err := c.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer c.Process.Kill()
+	time.Sleep(2 * time.Second)
+	if err := focusTop(); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := topWindow(false)
+	var r struct{ L, T, R, B int32 }
+	user32.NewProc("GetWindowRect").Call(uintptr(w.h), uintptr(unsafe.Pointer(&r)))
+	edit, _, _ := user32.NewProc("FindWindowExW").Call(uintptr(w.h), 0, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr("Edit"))), 0)
+	read := func() string {
+		time.Sleep(300 * time.Millisecond)
+		buf := make([]uint16, 200)
+		user32.NewProc("SendMessageW").Call(edit, 0x000D, 200, uintptr(unsafe.Pointer(&buf[0])))
+		return syscall.UTF16ToString(buf)
+	}
+	if err := d.TypeRaw("Eins\nzwei ß"); err != nil || read() != "Eins\r\nzwei ß" {
+		t.Errorf("%q %v", read(), err)
+	}
+	j := &Jarvis{pc: d}
+	press := func(combo string) {
+		up, err := j.keysDown(combo)
+		if err != nil {
+			t.Error(combo, err)
+		}
+		up()
+	}
+	press("ctrl+a")
+	press("Delete")
+	if s := read(); s != "" {
+		t.Errorf("nicht gelöscht: %q", s)
+	}
+	press("shift+x")
+	press("?")
+	if s := read(); s != "X?" {
+		t.Errorf("%q", s)
+	}
+	d.MoveMouse(int(r.L+r.R)/2, int(r.T+r.B)/2)
+	if err := d.MouseButton("left", true); err != nil {
+		t.Error(err)
+	}
+	d.MouseButton("left", false)
+	// Sein eigenes Fenster darf Jarvis nicht bedienen.
+	user32.NewProc("SetWindowTextW").Call(uintptr(w.h), uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(windowTitle))))
+	before := read()
+	for n, err := range map[string]error{"Klick": d.MouseButton("left", true), "Taste": d.Key("a", true), "Text": d.TypeRaw("a"), "Rad": d.Wheel(0, 1)} {
+		if err != errOwnWindow {
+			t.Error(n, "im eigenen Fenster:", err)
+		}
+	}
+	if read() != before {
+		t.Error("eigenes Fenster verändert")
+	}
+	d.HideSelf()
+	time.Sleep(200 * time.Millisecond)
+	if i, _, _ := pIsIconic.Call(uintptr(w.h)); i == 0 {
+		t.Error("nicht verkleinert")
+	}
+	d.ShowSelf()
+	time.Sleep(200 * time.Millisecond)
+	if i, _, _ := pIsIconic.Call(uintptr(w.h)); i != 0 {
+		t.Error("nicht wieder da")
+	}
+}
+
+func TestWindowsTrashStatsCommand(t *testing.T) {
+	d := &winDesktop{}
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "ä eins.txt"), filepath.Join(dir, "zwei")
+	os.WriteFile(a, []byte("x"), 0o600)
+	os.Mkdir(b, 0o700)
+	if err := d.Trash([]string{a, b}); err != nil {
+		t.Error(err)
+	}
+	for _, p := range []string{a, b} {
+		if _, err := os.Stat(p); err == nil {
+			t.Error("noch da:", p)
+		}
+	}
+	d.Stats()
+	time.Sleep(300 * time.Millisecond)
+	s := d.Stats()
+	t.Logf("%+v", s)
+	if s.RAM == 0 || len(s.Procs) == 0 || s.Procs[0].MB == 0 {
+		t.Error("Werte fehlen")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := d.Command(ctx, "Write-Output 'Grüße'; (Get-Location).Path", dir)
+	t.Logf("PowerShell: %q %v", out, err)
 }
 
 func TestWindowsOpenApp(t *testing.T) {

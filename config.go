@@ -5,9 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Config liegt unter %AppData%\Jarvis\config.json. Der Claude-Schlüssel wird
@@ -19,6 +22,15 @@ type Config struct {
 	Model        string `json:"model"`
 	Name         string `json:"name"`
 	City         string `json:"city"`
+
+	Wake          bool              `json:"wake"`                  // hört auf "Jarvis"
+	ControlOff    bool              `json:"control_off,omitempty"` // PC-Steuerung ganz aus
+	Rights        map[string]string `json:"rights,omitempty"`
+	SpotifyClient string            `json:"spotify_client_id,omitempty"`
+	SpotifyLogin  string            `json:"spotify_login,omitempty"` // verschlüsselt
+	Limit         float64           `json:"limit_usd"`               // Kosten-Grenze pro Monat, 0 = keine
+	SpentMonth    string            `json:"spent_month,omitempty"`
+	Spent         float64           `json:"spent_usd,omitempty"` // geschätzt
 
 	mu   sync.Mutex
 	path string
@@ -50,7 +62,7 @@ func dataDir() string {
 }
 
 func loadConfig(dir string) (*Config, error) {
-	c := &Config{path: filepath.Join(dir, "config.json")}
+	c := &Config{path: filepath.Join(dir, "config.json"), Limit: 10}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -93,28 +105,48 @@ func (c *Config) Update(f func(*Config)) error {
 
 type configView struct {
 	LocalToken, Model, Name, City, EncryptedKey, Installed string
+	SpotifyClient, SpotifyToken                            string
+	Wake, ControlOff                                       bool
+	Rights                                                 map[string]string
+	Limit, Spent                                           float64
 }
 
 func (c *Config) View() configView {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return configView{c.LocalToken, c.Model, c.Name, c.City, c.EncryptedKey, c.Installed}
-}
-
-func (c *Config) SetKey(key string) error {
-	enc := ""
-	if key != "" {
-		b, err := protect([]byte(key))
-		if err != nil {
-			return err
-		}
-		enc = base64.StdEncoding.EncodeToString(b)
+	v := configView{LocalToken: c.LocalToken, Model: c.Model, Name: c.Name, City: c.City, EncryptedKey: c.EncryptedKey, Installed: c.Installed,
+		SpotifyClient: c.SpotifyClient, SpotifyToken: c.SpotifyLogin, Wake: c.Wake, ControlOff: c.ControlOff, Rights: maps.Clone(c.Rights), Limit: c.Limit}
+	if c.SpentMonth == month() {
+		v.Spent = c.Spent
 	}
-	return c.Update(func(c *Config) { c.EncryptedKey = enc })
+	return v
 }
 
-func (c *Config) Key() string {
-	b, err := base64.StdEncoding.DecodeString(c.View().EncryptedKey)
+func month() string { return time.Now().Format("2006-01") }
+
+func (c *Config) spend(usd float64) {
+	err := c.Update(func(c *Config) {
+		if c.SpentMonth != month() {
+			c.SpentMonth, c.Spent = month(), 0
+		}
+		c.Spent += usd
+	})
+	if err != nil {
+		log.Print("Kosten nicht gespeichert: ", err)
+	}
+}
+
+// Geheimes wird vor dem Speichern verschlüsselt.
+func seal(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	b, err := protect([]byte(s))
+	return base64.StdEncoding.EncodeToString(b), err
+}
+
+func unseal(s string) string {
+	b, err := base64.StdEncoding.DecodeString(s)
 	if err != nil || len(b) == 0 {
 		return ""
 	}
@@ -124,3 +156,22 @@ func (c *Config) Key() string {
 	}
 	return string(p)
 }
+
+func (c *Config) SetKey(key string) error {
+	enc, err := seal(key)
+	if err != nil {
+		return err
+	}
+	return c.Update(func(c *Config) { c.EncryptedKey = enc })
+}
+
+func (c *Config) SetSpotifyToken(t string) error {
+	enc, err := seal(t)
+	if err != nil {
+		return err
+	}
+	return c.Update(func(c *Config) { c.SpotifyLogin = enc })
+}
+
+func (c *Config) Key() string          { return unseal(c.View().EncryptedKey) }
+func (c *Config) SpotifyToken() string { return unseal(c.View().SpotifyToken) }

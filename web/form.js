@@ -2,9 +2,9 @@
 /* Die Lichtform: übereinanderliegende Schleier, gezeichnet auf der Grafikkarte.
    form.state   "idle" | "listening" | "thinking" | "speaking"
    form.voice   Lautstärke von 0 bis 1 (Mikrofon)
-   text         das Textfeld, dem die Form ausweicht
+   place        der Bereich, in dessen Mitte die Form steht
    form.word(n) ein gesprochenes Wort mit n Buchstaben: Stoß durch die Form */
-function createForm(canvas, text) {
+function createForm(canvas, place) {
   const form = { state: "idle", voice: 0, word: (n) => hit(Math.min(1, 0.45 + n * 0.06)) };
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
@@ -19,19 +19,30 @@ float noise(vec3 p){
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
              mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z)*2.-1.;
 }
+float arc(float r,float R,float w,float px){ return smoothstep(w+px,w-px*.2,abs(r-R)); }
 void main(){
   vec2 p=(gl_FragCoord.xy-mid)/unit;
   float r=length(p), px=1.5/unit;
-  vec3 ground=vec3(.043,.040,.047);
-  vec3 col=ground+vec3(.16,.045,.035)*exp(-r*r*1.1)*(.45+level*.9);
-  vec3 bone=vec3(.98,.93,.88), red=vec3(.95,.23,.13), rose=vec3(.96,.55,.50), blue=vec3(.13,.20,.62);
+  vec3 ground=vec3(.012,.039,.071);
+  vec3 col=ground+vec3(.0,.085,.17)*exp(-r*r*.7)*(.5+level*.9);
+  vec3 bone=vec3(.90,.985,1.), red=vec3(.04,.40,.98), rose=vec3(.28,.84,1.), blue=vec3(.02,.10,.40);
+  // Messringe: drei Bögen, die gegeneinander laufen, und ein Strichkranz, der die Stimme zeigt.
+  float a=atan(p.y,p.x), hud=0.;
+  hud+=arc(r,1.36,.0035,px)*step(.18,abs(sin(a*1.5+t*.10)));
+  hud+=arc(r,1.27,.011,px)*smoothstep(.80,.82,sin(a-t*.33))*1.3;
+  hud+=arc(r,1.27,.011,px)*smoothstep(.90,.92,sin(a*2.+t*.21+1.))*.8;
+  hud+=arc(r,1.44,.0035,px)*smoothstep(.2,.22,sin(a-t*.17+think*t*.9))*.8;
+  float seg=(a/6.2831853+.5)*120., id=floor(seg), cell=abs(fract(seg)-.5);
+  float len=.022+(.02+level*.30)*pow(.5+.5*noise(vec3(cos(id/19.0986)*4.,sin(id/19.0986)*4.,t*(1.1+level*3.))),1.6);
+  hud+=smoothstep(.20,.14,cell)*smoothstep(1.08-px,1.08+px,r)*smoothstep(1.08+len+px,1.08+len-px,r)*(.55+level*.9);
+  col+=mix(red,rose,.75+level*.25)*hud*(.42+.25*think+.35*level);
   float ring=0.;
   for(int k=0;k<4;k++){
     float age=k==0?rings.x:k==1?rings.y:k==2?rings.z:rings.w;
-    float R=.95+age*1.15+.05*noise(vec3(p*1.6,age*2.+float(k)));
+    float R=.95+age*.8+.05*noise(vec3(p*1.6,age*2.+float(k)));
     ring+=exp(-abs(r-R)*(150.-60.*min(age,1.)))*exp(-age*2.6)*step(0.,age);
   }
-  col+=mix(rose,bone,.4)*ring*.5*smoothstep(-1.75,-1.05,p.y)*smoothstep(-2.3,-1.2,p.x);
+  col+=mix(rose,bone,.4)*ring*.5*smoothstep(2.1,1.3,r);
   for(int i=0;i<9;i++){
     float f=1.-float(i)/8.;
     float turn=spin*(.25+f*.75)+f*2.4;
@@ -81,7 +92,7 @@ void main(){
     kick = Math.max(kick, power);
     if (rings[next] < 0 || rings[next] > 0.5) { rings[next] = 0; next = (next + 1) % 4; }
   }
-  let floor = 0;
+  let seat = null, wide = 0;
   let quality = Math.min(1.5, devicePixelRatio || 1), slow = 0;
   function draw(now) {
     requestAnimationFrame(draw);
@@ -104,13 +115,13 @@ void main(){
 
     const box = canvas.getBoundingClientRect(), w = Math.max(1, Math.round(box.width * quality)), h = Math.max(1, Math.round(box.height * quality));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
-    const wide = w > h * 1.15;
     gl.uniform2f(at.size, w, h);
-    // Im schmalen Fenster füllt die Form den Platz über dem Text, im breiten steht sie daneben.
-    const above = text.getBoundingClientRect().top / box.height;
-    floor = floor ? to(floor, above, 5) : above;
-    gl.uniform2f(at.mid, w * (wide ? 0.72 : 0.54), wide ? h * 0.52 : h * (1 - floor * 0.52));
-    gl.uniform1f(at.unit, Math.max(40, wide ? Math.min(h * 0.46, w * 0.27) : Math.min(w * 0.58, h * floor * 0.45)));
+    const at2 = place.getBoundingClientRect(), k = w / box.width;
+    // Wächst der Text darunter, macht die Form weich Platz.
+    const goalAt = [at2.left + at2.width / 2, at2.top + at2.height / 2, Math.max(40, Math.min(at2.width, at2.height) * 0.335)];
+    seat = seat && innerWidth === wide ? seat.map((v, i) => to(v, goalAt[i], 6)) : goalAt; wide = innerWidth;
+    gl.uniform2f(at.mid, seat[0] * k, h - seat[1] * k);
+    gl.uniform1f(at.unit, seat[2] * k);
     for (const [n, v] of [["t", clock], ["spin", spin], ["level", level], ["beat", beat], ["warm", warm], ["think", think]]) gl.uniform1f(at[n], v);
     gl.uniform4f(at.rings, ...rings);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
