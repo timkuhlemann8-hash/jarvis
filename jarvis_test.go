@@ -5,16 +5,13 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,18 +145,13 @@ func TestShutdownNeedsYes(t *testing.T) {
 	}
 }
 
-func TestEveryToolHasARight(t *testing.T) {
-	for _, tl := range tools {
-		if _, ok := toolRight[tl.OfTool.Name]; !ok {
-			t.Error("ohne Bereich:", tl.OfTool.Name)
-		}
-		if describe(tl.OfTool.Name, Args{}) == tl.OfTool.Name && tl.OfTool.Name != "plan" {
-			t.Error("ohne Beschreibung:", tl.OfTool.Name)
-		}
-	}
+func TestEveryActionHasARight(t *testing.T) {
 	for n, id := range toolRight {
 		if id != "" && findRight(id) == nil {
 			t.Error("Bereich fehlt:", n, id)
+		}
+		if describe(n, Args{}) == n {
+			t.Error("ohne Beschreibung:", n)
 		}
 	}
 	j, d := testJarvis(t)
@@ -181,15 +173,12 @@ func TestRights(t *testing.T) {
 	if r := j.Handle(ctx, "Timer 10 Minuten"); !strings.Contains(r.Text, "Timer läuft") {
 		t.Error(r.Text)
 	}
-	if n := len(toolset(j.cfg.View(), true)); n > 14 {
-		t.Error("zu viele Werkzeuge ohne Steuerung:", n)
-	}
 	set(func(c *Config) {
 		c.ControlOff = false
-		c.Rights = map[string]string{"apps": ask, "music": off, "delete": allow, "command": allow}
+		c.Rights = map[string]string{"apps": ask, "music": off, "write": allow}
 	})
-	if j.cfg.View().level("delete") != ask || j.cfg.View().level("command") != ask {
-		t.Error("Löschen und Befehle dürfen nie ohne Rückfrage gehen")
+	if j.cfg.View().level("write") != ask {
+		t.Error("Sortieren darf nie ohne Rückfrage gehen")
 	}
 	if r := j.Handle(ctx, "spiel Musik"); len(d.log) > 0 || !strings.Contains(r.Text, "ausgeschaltet") {
 		t.Error(r, d.log)
@@ -226,313 +215,98 @@ func TestStop(t *testing.T) {
 	}
 }
 
-func TestFiles(t *testing.T) {
-	ctx := context.Background()
-	j, d := testJarvis(t)
-	d.home = filepath.Join(d.home, "heim")
-	os.Mkdir(d.home, 0o755)
-	do := func(name string, a Args) (string, error) { r, err := j.Do(ctx, name, a); return r.Text, err }
-	must := func(name string, a Args) string {
-		t.Helper()
-		s, err := do(name, a)
-		if err != nil {
-			t.Fatal(name, a, err)
-		}
-		return s
-	}
-	never := func(name string, a Args) {
-		t.Helper()
-		if s, err := do(name, a); err == nil {
-			t.Error("erlaubt:", name, a, s)
-		}
-		if j.openQuestion() != nil {
-			t.Error("Frage offen")
-		}
-	}
-	at := func(n string) string { return filepath.Join(d.home, n) }
-
-	must("write_file", Args{"path": "Desktop/Schule/a.txt", "content": "  Grüße\n"})
-	if b, _ := os.ReadFile(at("Schule/a.txt")); string(b) != "  Grüße\n" {
-		t.Fatalf("%q", b)
-	}
-	must("write_file", Args{"path": "Schule/a.txt", "content": "Ende", "mode": "append"})
-	if s := must("read_file", Args{"path": "Schule/a.txt"}); s != "  Grüße\nEnde" {
-		t.Errorf("%q", s)
-	}
-	go answerNext(t, j, false)
-	never("write_file", Args{"path": "Schule/a.txt", "content": "weg"})
-	if b, _ := os.ReadFile(at("Schule/a.txt")); len(b) < 10 {
-		t.Error("überschrieben trotz Nein")
-	}
-	go answerNext(t, j, false)
-	never("write_file", Args{"path": "start.bat", "content": "x"})
-	secret := filepath.Join(t.TempDir(), "geheim.txt")
-	os.WriteFile(secret, []byte("geheim"), 0o600)
-	os.Symlink(filepath.Dir(secret), at("tür"))
-	for _, p := range []string{"../x.txt", secret, "/etc/passwd", "tür/geheim.txt", "tür/neu.txt", "", "Desktop/../../x", "start.bat.", "x.txt:bat", "a?.txt"} {
-		never("read_file", Args{"path": p})
-		never("write_file", Args{"path": p, "content": "x"})
-		never("delete_files", Args{"paths": []any{p}})
-		never("move_files", Args{"moves": []any{map[string]any{"from": "Schule/a.txt", "to": p}}})
-	}
-	never("delete_files", Args{"paths": []any{"Desktop"}})
-	never("move_files", Args{"moves": []any{map[string]any{"from": "Desktop", "to": "Dokumente/x"}}})
-	never("move_files", Args{"moves": []any{map[string]any{"from": "Schule", "to": "Schule/innen"}}})
-
-	must("write_file", Args{"path": "b.txt", "content": "b"})
-	must("move_files", Args{"moves": []any{map[string]any{"from": "b.txt", "to": "Schule"}}})
-	must("write_file", Args{"path": "b.txt", "content": "neu"})
-	never("move_files", Args{"moves": []any{map[string]any{"from": "b.txt", "to": "Schule"}}}) // nie überschreiben
-	go answerNext(t, j, false)
-	never("move_files", Args{"moves": []any{map[string]any{"from": "b.txt", "to": "b.bat"}}})
-	must("move_files", Args{"copy": true, "moves": []any{map[string]any{"from": "Schule", "to": "Kopie"}}})
-	if s := must("list_folder", Args{"path": "Kopie"}); !strings.Contains(s, "a.txt") || !strings.Contains(s, "b.txt") {
-		t.Error(s)
-	}
-	var many []any
-	for i := range 12 {
-		os.WriteFile(at(fmt.Sprint(i, ".log")), nil, 0o600)
-		many = append(many, map[string]any{"from": fmt.Sprint(i, ".log"), "to": "Alt/" + fmt.Sprint(i, ".log")})
-	}
-	go answerNext(t, j, false)
-	never("move_files", Args{"moves": many})
-
-	go answerNext(t, j, false)
-	never("delete_files", Args{"paths": []any{"Schule/a.txt"}})
-	if _, err := os.Stat(at("Schule/a.txt")); err != nil {
-		t.Error("gelöscht trotz Nein")
-	}
-	asked := make(chan *question, 1)
-	go func() { asked <- answerNext(t, j, true) }()
-	must("delete_files", Args{"paths": []any{"Schule/a.txt"}})
-	if q := <-asked; !strings.Contains(q.Detail, "a.txt") {
-		t.Error("Rückfrage ohne Dateinamen", q)
-	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(d.home), "papierkorb", "a.txt")); err != nil {
-		t.Error("nicht im Papierkorb")
-	}
-
-	must("write_file", Args{"path": "Brief.docx", "content": "# Titel & mehr\n- Punkt <eins>\nText"})
-	if s := must("read_file", Args{"path": "Brief.docx"}); s != "Titel & mehr\n•\u00a0Punkt <eins>\nText" {
-		t.Errorf("%q", s)
-	}
-	os.WriteFile(at("lang.txt"), []byte(strings.Repeat("ä", maxText+5)), 0o600)
-	if s := must("read_file", Args{"path": "lang.txt"}); !strings.Contains(s, "offset=200000") {
-		t.Error("Abschneiden nicht gemeldet")
-	}
-	if s := must("read_file", Args{"path": "lang.txt", "offset": 200000}); s != "äääää" {
-		t.Error(s)
-	}
-	os.WriteFile(at("alt.txt"), []byte("Gr\xfc\xdfe"), 0o600)
-	if s := must("read_file", Args{"path": "alt.txt"}); s != "Grüße" {
-		t.Error(s)
-	}
-	img, _ := d.Capture()
-	pic, _ := jpg(img)
-	os.WriteFile(at("bild.jpg"), pic, 0o600)
-	if r, err := j.Do(ctx, "read_file", Args{"path": "bild.jpg"}); err != nil || r.Image == nil || !r.Private {
-		t.Error("Bild", err)
-	}
-
-	go func() { asked <- answerNext(t, j, true) }()
-	if s := must("run_command", Args{"command": "echo hallo; pwd", "reason": "Test"}); !strings.Contains(s, "hallo") || !strings.Contains(s, "heim") {
-		t.Error(s)
-	}
-	if q := <-asked; !strings.Contains(q.Detail, "echo hallo; pwd") {
-		t.Error("Befehl nicht gezeigt", q)
-	}
-}
-
-func TestMemory(t *testing.T) {
-	j, _ := testJarvis(t)
-	if r := j.Handle(context.Background(), "Merk dir bitte, dass ich Techno und House mag"); r.Text != "Gemerkt." || j.memory.list()[0].Text != "Der Nutzer sagt, dass ich Techno und House mag" {
-		t.Fatal(r, j.memory.list())
-	}
-	j.memory.remove(j.memory.list()[0].ID)
-	ctx := context.WithValue(context.Background(), claudeKey{}, true) // Claude braucht ein Ja
-	go answerNext(t, j, false)
-	if j.Do(ctx, "remember", Args{"text": "mag Techno"}); len(j.memory.list()) != 0 {
-		t.Fatal("trotz Nein gemerkt")
-	}
-	go answerNext(t, j, true)
-	j.Do(ctx, "remember", Args{"text": "mag Techno"})
-	m := openMemory(filepath.Dir(j.cfg.path))
-	if l := m.list(); len(l) != 1 || l[0].Text != "mag Techno" || m.remove(l[0].ID) != nil || len(m.list()) != 0 {
-		t.Fatal(l)
-	}
-}
-
-func TestSpotify(t *testing.T) {
-	spotifyWait = time.Millisecond
-	var calls []string
-	refresh, playing, verifier := 0, false, ""
-	devices := `{"devices":[{"id":"tv","name":"TV","type":"TV","is_active":true},{"id":"pc","name":"PC","type":"Computer"}]}`
-	fail := ""
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/token" {
-			r.ParseForm()
-			if r.Form.Get("client_secret") != "" || r.Form.Get("client_id") == "" {
-				t.Error("Anmeldung", r.Form)
-			}
-			if r.Form.Get("grant_type") == "refresh_token" {
-				refresh++
-			} else {
-				verifier = r.Form.Get("code_verifier")
-			}
-			fmt.Fprintf(w, `{"access_token":"a%d","refresh_token":"r%d","expires_in":3600}`, refresh, refresh)
-			return
-		}
-		if r.Header.Get("Authorization") == "Bearer a0" && refresh == 0 && r.URL.Path == "/me/player/devices" {
-			w.WriteHeader(401) // Zugang mittendrin abgelaufen
-			return
-		}
-		body, _ := io.ReadAll(r.Body)
-		if r.Method != "GET" {
-			calls = append(calls, strings.TrimSpace(r.Method+" "+r.URL.RequestURI()+" "+string(body)))
-		}
-		switch r.URL.Path {
-		case "/me/player/devices":
-			io.WriteString(w, devices)
-		case "/me/player/play":
-			if fail != "" {
-				w.WriteHeader(403)
-				io.WriteString(w, fail)
-				return
-			}
-			playing = true
-			w.WriteHeader(204)
-		case "/me/player/currently-playing":
-			if !playing {
-				w.WriteHeader(204)
-				return
-			}
-			io.WriteString(w, `{"is_playing":true,"item":{"name":"One More Time","uri":"spotify:track:1","artists":[{"name":"Daft Punk"}]}}`)
-		case "/me/playlists":
-			if r.Method == "POST" {
-				io.WriteString(w, `{"id":"neu","uri":"spotify:playlist:neu","name":"Gym"}`)
-				return
-			}
-			io.WriteString(w, `{"items":[null,{"name":"Beine","uri":"spotify:playlist:beine","id":"beine"}]}`)
-		case "/me/top/artists":
-			io.WriteString(w, `{"items":[{"name":"Fav","id":"fav","uri":"spotify:artist:fav"}]}`)
-		case "/artists/fav/albums":
-			io.WriteString(w, `{"items":[{"name":"Alt","uri":"spotify:album:alt","release_date":"2020"},{"name":"Neu","uri":"spotify:album:neu","release_date":"2026-11-02"},{"name":"Mittel","uri":"spotify:album:m","release_date":"2024-01"}]}`)
-		case "/me/tracks":
-			io.WriteString(w, `{"items":[{"track":{"name":"x","uri":"spotify:track:x"}},{"track":null}]}`)
-		case "/search":
-			if r.URL.Query().Get("limit") != "10" {
-				t.Error("limit")
-			}
-			io.WriteString(w, `{"tracks":{"items":[{"name":"One More Time","uri":"spotify:track:1","artists":[{"name":"Daft Punk"}]}]},"artists":{"items":[{"name":"Daft Punk","uri":"spotify:artist:dp","id":"dp"}]},"albums":{"items":[]},"playlists":{"items":[null,{"name":"Chill","uri":"spotify:playlist:chill"}]}}`)
-		default:
-			w.WriteHeader(204)
-		}
-	}))
-	defer s.Close()
-	spotifyAPI, spotifyAccounts = s.URL, s.URL
-	j, d := testJarvis(t)
-	ctx := context.Background()
-	if j.Handle(ctx, "spiel Daft Punk"); strings.Join(d.log, "|") != "play Daft Punk" {
-		t.Fatal("ohne Verbindung über das Fenster:", d.log)
-	}
-	if _, err := j.spotify.loginURL(); err == nil {
-		t.Fatal("ohne Client-ID")
-	}
-	j.cfg.Update(func(c *Config) { c.SpotifyClient = strings.Repeat("a", 32) })
-	u, err := j.spotify.loginURL()
-	q := mustQuery(t, u)
-	if err != nil || q.Get("redirect_uri") != "http://127.0.0.1:8765/spotify/callback" || q.Get("code_challenge_method") != "S256" {
-		t.Fatal(u, err)
-	}
-	h := (&Server{j: j, upd: &updater{}}).handler()
-	visit := func(state string) string {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", "/spotify/callback?code=c&state="+state, nil))
-		return w.Body.String()
-	}
-	if b := visit("fremd"); !strings.Contains(b, "gehört nicht zu Jarvis") || j.spotify.connected() {
-		t.Fatal(b)
-	}
-	if visit(q.Get("state")); j.spotify.connected() {
-		t.Fatal("Anmeldung zweimal benutzbar")
-	}
-	u, _ = j.spotify.loginURL()
-	q = mustQuery(t, u)
-	if b := visit(q.Get("state")); !strings.Contains(b, "ist verbunden") || !j.spotify.connected() {
-		t.Fatal(b)
-	}
-	if sum := sha256.Sum256([]byte(verifier)); base64.RawURLEncoding.EncodeToString(sum[:]) != q.Get("code_challenge") {
-		t.Fatal("PKCE passt nicht")
-	}
-	for in, want := range map[string]string{
-		"spiel Daft Punk": `{"context_uri":"spotify:artist:dp"}`, "spiel One More Time von Daft Punk": `{"uris":["spotify:track:1"]}`,
-		"spiel meine Lieblingsmusik": `{"uris":["spotify:track:x"]}`, "Mach entspannte Musik an": `{"context_uri":"spotify:playlist:chill"}`,
-		"Spiel den neuesten Song von meinem Lieblingskünstler": `{"context_uri":"spotify:album:neu"}`, "spiel meine Playlist Beine": `{"context_uri":"spotify:playlist:beine"}`,
-	} {
-		calls = nil
-		r := j.Handle(ctx, in)
-		if len(calls) != 1 || calls[0] != "PUT /me/player/play?device_id=pc "+want || !strings.HasPrefix(r.Text, "Läuft: One More Time von Daft Punk") {
-			t.Errorf("%q: %q (%s)", in, calls, r.Text)
-		}
-	}
-	if refresh != 1 {
-		t.Error("Zugang erneuert:", refresh)
-	}
-	calls = nil
-	if _, err := j.Do(ctx, "spotify", Args{"action": "create_playlist", "name": "Gym", "uris": []any{"spotify:track:1", "spotify:track:2"}}); err != nil {
-		t.Error(err)
-	}
-	j.Do(ctx, "spotify", Args{"action": "like"})
-	j.Do(ctx, "spotify", Args{"action": "queue", "uris": []any{"spotify:track:2"}})
-	want := []string{`POST /me/playlists {"description":"Von Jarvis erstellt","name":"Gym","public":false}`, `POST /playlists/neu/items {"uris":["spotify:track:1","spotify:track:2"]}`,
-		"PUT /me/library?uris=spotify%3Atrack%3A1", "POST /me/player/queue?uri=spotify%3Atrack%3A2"}
-	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
-		t.Error(strings.Join(calls, "\n"))
-	}
-	fail, d.log = `{"error":{"reason":"PREMIUM_REQUIRED"}}`, nil
-	if j.Handle(ctx, "spiel Daft Punk"); strings.Join(d.log, "|") != "play Daft Punk" {
-		t.Error("ohne Premium über das Fenster:", d.log)
-	}
-	b, _ := os.ReadFile(j.cfg.path)
-	if j.spotify.logout(); j.spotify.connected() || !strings.Contains(string(b), "spotify_login") {
-		t.Error("abmelden")
-	}
-}
-
-func mustQuery(t *testing.T, raw string) url.Values {
-	t.Helper()
-	u, err := url.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return u.Query()
-}
-
 func TestOpenFileLimits(t *testing.T) {
 	j, d := testJarvis(t)
 	ctx := context.Background()
-	outside := t.TempDir()
-	write := func(p string) string { os.WriteFile(p, []byte("x"), 0o600); return p }
-	ok := write(filepath.Join(d.home, "Rechnung Mai.pdf"))
-	exe := write(filepath.Join(d.home, "virus.exe"))
-	out := write(filepath.Join(outside, "geheim.pdf"))
-	link := filepath.Join(d.home, "link.pdf")
-	os.Symlink(exe, link)
-	for _, p := range []string{exe, out, link, filepath.Join(d.home, "..", filepath.Base(outside), "geheim.pdf"), "nix.pdf"} {
-		if _, err := j.Do(ctx, "open_file", Args{"path": p}); err == nil {
-			t.Error("geöffnet:", p)
+	outside := filepath.Join(t.TempDir(), "geheim.pdf")
+	os.WriteFile(outside, []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(d.home, "virus.exe"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(d.home, "makro.ps1"), []byte("x"), 0o600)
+	os.Symlink(outside, filepath.Join(d.home, "geheim.pdf"))
+	ok := filepath.Join(d.home, "Rechnung Mai.pdf")
+	os.WriteFile(ok, []byte("x"), 0o600)
+	for _, in := range []string{"öffne die Datei virus", "öffne die Datei makro", "öffne die Datei geheim", "öffne die Datei gibtsnicht"} {
+		if r := j.Handle(ctx, in); len(d.log) > 0 {
+			t.Error(in, d.log, r.Text)
 		}
 	}
-	if _, err := j.Do(ctx, "open_file", Args{"path": ok}); err != nil {
-		t.Error(err)
+	if r := j.Handle(ctx, "Such die Datei Rechnung Mai"); !strings.Contains(r.Text, "Rechnung Mai.pdf") || !strings.Contains(r.More, ok) || len(d.log) > 0 {
+		t.Error(r)
 	}
-	if r, err := j.Do(ctx, "find_files", Args{"query": "rechnung mai"}); err != nil || !strings.Contains(r.Text, ok) {
-		t.Error(r, err)
+	if j.Handle(ctx, "Öffne die PDF Rechnung"); strings.Join(d.log, "") != "path "+ok {
+		t.Error(d.log)
 	}
 	for _, u := range []string{"file:///C:/x.exe", "javascript:alert(1)", "ms-settings:display", "https://"} {
 		if _, err := j.Do(ctx, "open_url", Args{"url": u}); err == nil {
 			t.Error("geöffnet:", u)
 		}
+	}
+}
+
+func TestGaming(t *testing.T) {
+	for yes, want := range map[bool]string{true: "close chrome|app steam|play gaming", false: "app steam|play gaming"} {
+		j, d := testJarvis(t)
+		asked := make(chan *question, 1)
+		go func() { asked <- answerNext(t, j, yes) }()
+		r := j.Handle(context.Background(), "Bereite meinen PC für einen Gaming-Abend vor")
+		if q := <-asked; q.Detail != "Neuer Tab" { // Spotify bleibt offen
+			t.Error(q)
+		}
+		if got := strings.Join(d.log, "|"); got != want || !strings.Contains(r.Text, "Viel Spaß") {
+			t.Errorf("%v: %q (%s)", yes, got, r.Text)
+		}
+	}
+	j, d := testJarvis(t)
+	j.cfg.Update(func(c *Config) { c.ControlOff = true })
+	if j.Handle(context.Background(), "Gaming-Modus an"); len(d.log) > 0 {
+		t.Error("trotz ausgeschalteter Steuerung", d.log)
+	}
+}
+
+func TestTidy(t *testing.T) {
+	j, d := testJarvis(t)
+	ctx := context.Background()
+	files := func() string {
+		var out []string
+		filepath.WalkDir(d.home, func(p string, e os.DirEntry, _ error) error {
+			if !e.IsDir() {
+				b, _ := os.ReadFile(p)
+				rel, _ := filepath.Rel(d.home, p)
+				out = append(out, rel+"="+string(b))
+			}
+			return nil
+		})
+		return strings.Join(out, " ")
+	}
+	os.Mkdir(filepath.Join(d.home, "Bilder"), 0o755)
+	os.Mkdir(filepath.Join(d.home, "Projekt"), 0o755)
+	for n, c := range map[string]string{"a.JPG": "1", "b.pdf": "2", "Bilder/c.png": "alt", "c.png": "neu", "x.crdownload": "3", "Projekt/d.pdf": "4", "setup.exe": "5"} {
+		os.WriteFile(filepath.Join(d.home, n), []byte(c), 0o600)
+	}
+	before := files()
+	go answerNext(t, j, false)
+	if j.Handle(ctx, "Räum meine Downloads auf"); files() != before {
+		t.Fatal("trotz Nein:", files())
+	}
+	go answerNext(t, j, true)
+	r := j.Handle(ctx, "Kannst du bitte meine Downloads aufräumen?")
+	if want := "Bilder/a.JPG=1 Bilder/c.png=alt Dokumente/b.pdf=2 Programme/setup.exe=5 Projekt/d.pdf=4 c.png=neu x.crdownload=3"; files() != want || !strings.Contains(r.Text, "3 Dateien") {
+		t.Errorf("%s\n%s", files(), r.Text)
+	}
+	if r := j.Handle(ctx, "sortiere den Desktop"); r.Text != "Da ist nichts zu sortieren." {
+		t.Error(r.Text)
+	}
+}
+
+// Alte Zugangsdaten aus Version 3.0 verschwinden beim ersten Start.
+func TestOldKeysAreDeleted(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	os.WriteFile(p, []byte(`{"local_token":"t","claude_key":"geheim","spotify_login":"geheim","spotify_client_id":"x","name":"Alex","wake":true}`), 0o600)
+	c, err := loadConfig(dir)
+	b, _ := os.ReadFile(p)
+	if err != nil || strings.Contains(string(b), "geheim") || strings.Contains(string(b), "claude") || c.Name != "Alex" || !c.Wake || c.LocalToken != "t" {
+		t.Fatal(string(b), err)
 	}
 }
 
@@ -554,11 +328,9 @@ func TestTimerNotesConfig(t *testing.T) {
 	if r := j.Handle(ctx, "zeig meine Notizen"); !strings.Contains(r.Text, "Milch kaufen") {
 		t.Fatal(r.Text)
 	}
-	if err := j.cfg.SetKey("sk-ant-test"); err != nil || j.cfg.Key() != "sk-ant-test" {
-		t.Fatal(err)
-	}
+	j.cfg.Update(func(c *Config) { c.City = "Köln" })
 	c2, err := loadConfig(filepath.Dir(j.cfg.path))
-	if err != nil || c2.LocalToken != j.cfg.LocalToken || c2.Key() != "sk-ant-test" {
+	if err != nil || c2.LocalToken != j.cfg.LocalToken || c2.City != "Köln" {
 		t.Fatal("Einstellungen nicht gespeichert", err)
 	}
 }
@@ -580,187 +352,6 @@ func TestWeather(t *testing.T) {
 	}
 }
 
-// sse schickt eine Antwort so, wie Claude sie streamt.
-func sse(w http.ResponseWriter, content, stop string) {
-	w.Header().Set("Content-Type", "text/event-stream")
-	ev := func(typ string, v any) {
-		b, _ := json.Marshal(v)
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", typ, b)
-	}
-	type m = map[string]any
-	ev("message_start", m{"type": "message_start", "message": m{"id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": []any{}, "usage": m{"input_tokens": 500000, "output_tokens": 1}}})
-	var blocks []m
-	if err := json.Unmarshal([]byte(content), &blocks); err != nil {
-		panic(err)
-	}
-	for i, b := range blocks {
-		var deltas []m
-		switch b["type"] {
-		case "text":
-			deltas = []m{{"type": "text_delta", "text": b["text"]}}
-			b["text"] = ""
-		case "thinking":
-			deltas = []m{{"type": "thinking_delta", "thinking": b["thinking"]}, {"type": "signature_delta", "signature": b["signature"]}}
-			b["thinking"], b["signature"] = "", ""
-		case "tool_use":
-			in, _ := json.Marshal(b["input"])
-			k := len(in) / 2
-			deltas = []m{{"type": "input_json_delta", "partial_json": string(in[:k])}, {"type": "input_json_delta", "partial_json": string(in[k:])}}
-			b["input"] = m{}
-		}
-		ev("content_block_start", m{"type": "content_block_start", "index": i, "content_block": b})
-		for _, d := range deltas {
-			ev("content_block_delta", m{"type": "content_block_delta", "index": i, "delta": d})
-		}
-		ev("content_block_stop", m{"type": "content_block_stop", "index": i})
-	}
-	ev("message_delta", m{"type": "message_delta", "delta": m{"stop_reason": stop}, "usage": m{"output_tokens": 100000}})
-	ev("message_stop", m{"type": "message_stop"})
-}
-
-// fakeClaude antwortet der Reihe nach mit den Schritten, danach mit "Fertig.".
-func fakeClaude(t *testing.T, j *Jarvis, steps ...[2]string) *[]map[string]any {
-	t.Helper()
-	var bodies []map[string]any
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var b map[string]any
-		json.NewDecoder(r.Body).Decode(&b)
-		bodies = append(bodies, b)
-		if n := len(bodies); n <= len(steps) {
-			if steps[n-1][0] == "401" {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(401)
-				io.WriteString(w, `{"type":"error","error":{"type":"authentication_error","message":"invalid"}}`)
-				return
-			}
-			sse(w, steps[n-1][0], steps[n-1][1])
-			return
-		}
-		sse(w, `[{"type":"text","text":"Fertig."}]`, "end_turn")
-	}))
-	t.Cleanup(s.Close)
-	t.Setenv("ANTHROPIC_BASE_URL", s.URL)
-	j.cfg.SetKey("sk-ant-test")
-	return &bodies
-}
-
-func results(body map[string]any) []any {
-	m := body["messages"].([]any)
-	return m[len(m)-1].(map[string]any)["content"].([]any)
-}
-
-func TestClaudeLoop(t *testing.T) {
-	j, d := testJarvis(t)
-	bodies := fakeClaude(t, j,
-		[2]string{`[{"type":"thinking","thinking":"Ich mache es gemütlich.","signature":"sig"},{"type":"tool_use","id":"a","name":"open_app","input":{"name":"Spotify"}},{"type":"tool_use","id":"b","name":"volume","input":{"mode":"set","value":20}},{"type":"tool_use","id":"c","name":"plan","input":{"steps":[{"text":"Musik","state":"läuft"}]}},{"type":"tool_use","id":"d","name":"look_at_screen","input":{}},{"type":"tool_use","id":"e","name":"open_file","input":{"path":"/etc/passwd"}},{"type":"tool_use","id":"f","name":"write_file","input":{"path":"x.txt"}}]`, "tool_use"},
-		[2]string{`[{"type":"text","text":"Läuft, Sir.\n---\n- Spotify\n- leise"}]`, "end_turn"},
-		[2]string{`[{"type":"text","text":"Lieber laut oder leise?"}]`, "end_turn"},
-		[2]string{"401"})
-	ch := j.hub.add()
-	r := j.Handle(context.Background(), "Mach es mir gemütlich zum Lernen")
-	if r.Text != "Läuft, Sir." || r.More != "- Spotify\n- leise" || r.Ask || r.Image == nil {
-		t.Fatal(r.Text, r.More, r.Ask)
-	}
-	if got := strings.Join(d.log, "|"); got != "app spotify|volume set 20|screenshot" {
-		t.Fatal(got)
-	}
-	kinds := ""
-	for len(ch) > 0 {
-		e := <-ch
-		kinds += e.Type + e.State + " "
-	}
-	if !strings.HasPrefix(kinds, "note steprun stepok steprun stepok plan steprun stepok steprun stepfail ") {
-		t.Fatal(kinds)
-	}
-	b := *bodies
-	if b[0]["fallbacks"] != "default" || b[0]["model"] != "claude-opus-5-6" || b[0]["stream"] != true {
-		t.Fatal(b[0]["fallbacks"], b[0]["model"])
-	}
-	msgs := b[1]["messages"].([]any)
-	if res := results(b[1]); len(res) != 6 || res[4].(map[string]any)["is_error"] != true || res[5].(map[string]any)["is_error"] != true || res[0].(map[string]any)["is_error"] == true {
-		t.Fatalf("%v", res)
-	}
-	if th := msgs[1].(map[string]any)["content"].([]any)[0].(map[string]any); th["signature"] != "sig" {
-		t.Fatal("Denkblock verändert", th)
-	}
-	if v := j.cfg.View(); v.Spent < 7.9 || v.Spent > 8.1 { // 2 × (0,5 Mio. rein, 0,1 Mio. raus)
-		t.Fatal("Kosten", v.Spent)
-	}
-	j.cfg.Update(func(c *Config) { c.Limit = 7 })
-	j.brain.size = 0
-	if r := j.Handle(context.Background(), "Und jetzt?"); !strings.Contains(r.Text, "Kosten-Grenze") {
-		t.Fatal(r.Text)
-	}
-	j.cfg.Update(func(c *Config) { c.Limit = 0 })
-	j.brain.size = 0
-	j.Handle(context.Background(), "leiser")
-	if r := j.Handle(context.Background(), "Und was läuft da gerade?"); !r.Ask {
-		t.Fatal("Rückfrage nicht erkannt")
-	}
-	b = *bodies
-	last := b[len(b)-1]["messages"].([]any)
-	if len(last) != 5 || !strings.Contains(fmt.Sprint(last[4]), "leiser") {
-		t.Fatalf("Verlauf: %v", last)
-	}
-	if r := j.Handle(context.Background(), "Erzähl was"); !strings.Contains(r.Text, "Schlüssel wird nicht angenommen") {
-		t.Fatal(r.Text)
-	}
-}
-
-func TestClaudeUsesScreen(t *testing.T) {
-	j, d := testJarvis(t)
-	c := func(id, name, in string) string {
-		return fmt.Sprintf(`{"type":"tool_use","id":%q,"toolset_name":"computer","name":%q,"input":%s}`, id, name, in)
-	}
-	bodies := fakeClaude(t, j,
-		[2]string{"[" + c("a", "screenshot", "{}") + "]", "tool_use"},
-		[2]string{"[" + c("b", "left_click", `{"coordinate":[100,50]}`) + "," + c("c", "type", `{"text":"hi\n"}`) + "," + c("d", "key", `{"text":"ctrl+s"}`) + "," + c("e", "left_click", `{"coordinate":"x"}`) + "," + c("f", "scroll", `{"scroll_direction":"down","scroll_amount":2}`) + "]", "tool_use"})
-	go answerNext(t, j, true) // genau eine Frage für die ganze Aufgabe
-	if r := j.Handle(context.Background(), "Klick mal da drauf"); r.Text != "Fertig." || r.Image != nil {
-		t.Fatalf("%+v", r)
-	}
-	want := "screenshot|move 200,100|left down|left up|raw hi|+ctrl|+s|-s|-ctrl"
-	if got := strings.Join(d.log, "|"); got != want {
-		t.Fatalf("%q", got)
-	}
-	b := *bodies
-	if res := results(b[1])[0].(map[string]any); res["toolset_name"] != "computer" || !strings.Contains(fmt.Sprint(res["content"]), "image/jpeg") {
-		t.Fatal(res)
-	}
-	res := results(b[2])
-	if len(res) != 5 || res[3].(map[string]any)["is_error"] != true || !strings.Contains(fmt.Sprint(res[4]), "Not executed: an earlier computer action in this turn failed.") {
-		t.Fatal(res)
-	}
-	has := func(b map[string]any) bool { return strings.Contains(fmt.Sprint(b["tools"]), "computer_toolset") }
-	if !has(b[0]) {
-		t.Fatal("Bildschirm-Werkzeuge fehlen")
-	}
-	j.cfg.Update(func(c *Config) { c.Rights = map[string]string{"input": off}; c.Limit = 0 })
-	j.Handle(context.Background(), "Und noch etwas anderes")
-	if has((*bodies)[len(*bodies)-1]) {
-		t.Fatal("trotz ausgeschaltetem Recht")
-	}
-}
-
-func TestClaudeStops(t *testing.T) {
-	j, d := testJarvis(t)
-	bodies := fakeClaude(t, j, [2]string{`[{"type":"tool_use","id":"a","name":"volume","input":{"mode":"mute"}},{"type":"tool_use","id":"b","name":"ask_user","input":{"question":"Soll ich bestellen?"}},{"type":"tool_use","id":"c","name":"open_app","input":{"name":"Spotify"}}]`, "tool_use"})
-	out := make(chan Reply, 1)
-	go func() { out <- j.Handle(context.Background(), "Bestell mir bitte neue Kopfhörer") }()
-	for j.openQuestion() == nil {
-		time.Sleep(time.Millisecond)
-	}
-	j.Stop()
-	if r := <-out; r.Text != "Okay, ich habe aufgehört." || strings.Join(d.log, "|") != "volume mute 0" || len(*bodies) != 1 {
-		t.Fatal(r, d.log, len(*bodies))
-	}
-	j.cfg.Update(func(c *Config) { c.Limit = 0 })
-	j.Handle(context.Background(), "Was hast du bisher gemacht?")
-	if m := (*bodies)[1]["messages"].([]any); len(m) != 1 || !strings.Contains(fmt.Sprint(m), "Schon gemacht: volume") {
-		t.Fatal(m)
-	}
-}
-
 func TestServerAccess(t *testing.T) {
 	j, d := testJarvis(t)
 	h := (&Server{j: j, upd: &updater{}}).handler()
@@ -772,7 +363,7 @@ func TestServerAccess(t *testing.T) {
 		return w
 	}
 	tok := j.cfg.View().LocalToken
-	for _, p := range []string{"POST /api/say", "GET /api/reply", "POST /api/stop", "POST /api/confirm", "GET /api/stats", "GET /api/log", "DELETE /api/memory", "POST /api/spotify", "GET /api/settings", "POST /api/settings", "GET /api/events", "POST /api/quit", "POST /api/update"} {
+	for _, p := range []string{"POST /api/say", "GET /api/reply", "POST /api/stop", "POST /api/confirm", "GET /api/stats", "GET /api/log", "GET /api/settings", "POST /api/settings", "GET /api/events", "POST /api/quit", "POST /api/update"} {
 		m, path, _ := strings.Cut(p, " ")
 		for _, bad := range []string{"", "falsch"} {
 			if w := call(m, path, `{"text":"leiser"}`, bad); w.Code != 401 {
@@ -785,11 +376,8 @@ func TestServerAccess(t *testing.T) {
 	if w := call("GET", "/api/reply?id="+id.ID, "", tok); !strings.Contains(w.Body.String(), "Leiser.") || strings.Join(d.log, "") != "volume down 10" {
 		t.Error(w.Body.String(), d.log)
 	}
-	if w := call("POST", "/api/settings", `{"spotifyClient":"zu kurz"}`, tok); w.Code != 400 {
-		t.Error("Client-ID nicht geprüft")
-	}
-	w := call("POST", "/api/settings", `{"control":false,"rights":{"delete":"erlaubt","apps":"aus","quatsch":"aus"},"limit":5,"wake":true}`, tok)
-	if v := j.cfg.View(); !v.ControlOff || len(v.Rights) != 1 || v.level("apps") != off || v.Limit != 5 || !v.Wake || strings.Contains(w.Body.String(), "sk-") {
+	call("POST", "/api/settings", `{"control":false,"rights":{"write":"erlaubt","apps":"aus","quatsch":"aus"},"wake":true}`, tok)
+	if v := j.cfg.View(); !v.ControlOff || len(v.Rights) != 1 || v.level("apps") != off || !v.Wake {
 		t.Errorf("%+v", v)
 	}
 }

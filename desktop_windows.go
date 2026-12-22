@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -400,33 +399,6 @@ func (d *winDesktop) SetAutostart(on bool) error {
 		return k.SetStringValue("Jarvis", autostartValue())
 	}
 	return k.DeleteValue("Jarvis")
-}
-
-// ---- Schlüssel verschlüsseln (Windows DPAPI) ----
-
-func blob(b []byte) *windows.DataBlob {
-	return &windows.DataBlob{Size: uint32(len(b)), Data: &b[0]}
-}
-
-func takeBlob(o windows.DataBlob) []byte {
-	defer windows.LocalFree(windows.Handle(unsafe.Pointer(o.Data)))
-	return bytes.Clone(unsafe.Slice(o.Data, o.Size))
-}
-
-func protect(b []byte) ([]byte, error) {
-	var out windows.DataBlob
-	if err := windows.CryptProtectData(blob(b), nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out); err != nil {
-		return nil, err
-	}
-	return takeBlob(out), nil
-}
-
-func unprotect(b []byte) ([]byte, error) {
-	var out windows.DataBlob
-	if err := windows.CryptUnprotectData(blob(b), nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out); err != nil {
-		return nil, err
-	}
-	return takeBlob(out), nil
 }
 
 // ---- Fenster, Symbol, Tastenkürzel ----

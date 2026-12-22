@@ -21,45 +21,44 @@ var (
 	reTail   = regexp.MustCompile(`(?i)[ ,]+(?:bitte|danke)$`)
 	reAnd    = regexp.MustCompile(`(?i) +und(?: +(?:dann|danach))? +|, *(?:(?:dann|danach) +)?`)
 
-	reOpen     = regexp.MustCompile(`(?i)^(?:öffne|öffnen|starte|start)(?: mal| mir| bitte)* +(?:(?:den|die|das|meinen|meine|mein) +)?(.+)$`)
-	reOpen2    = regexp.MustCompile(`(?i)^mach(?:e)?(?: mal| mir| bitte)* +(?:(?:den|die|das|meinen|meine|mein) +)?(.+?) +(?:auf|an)$`)
-	reOpen3    = regexp.MustCompile(`(?i)^(?:(?:den|die|das|meinen|meine|mein) +)?(.+?) +(?:öffnen|starten)$`)
-	reClose    = regexp.MustCompile(`(?i)^(?:schließe?|schliess|beende)(?: mal| bitte)* +(?:(?:den|die|das|meinen|meine|mein) +)?(.+)$`)
-	reClose2   = regexp.MustCompile(`(?i)^mach(?:e)?(?: mal| bitte)* +(?:(?:den|die|das) +)?(.+?) +zu$`)
-	reClose3   = regexp.MustCompile(`(?i)^(?:(?:den|die|das) +)?(.+?) +(?:schließen|beenden)$`)
-	reFolder   = regexp.MustCompile(`(?i)^(downloads?|dokumente|desktop|bilder|fotos|videos|musik)(?:[- ]?ordner)?$`)
-	reDomain   = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/\S*)?$`)
-	reVolSet   = regexp.MustCompile(`(?i)^(?:(?:stell|stelle|mach|setz|setze) +)?(?:die +)?(?:lautstärke|ton|musik)(?: +(?:auf|bei))? +(\d{1,3}) *(?:%|prozent)?$`)
-	reVolUp    = regexp.MustCompile(`(?i)^(?:mach(?:e)?(?: es| das| die musik| den ton)? +)?(?:(viel|etwas|ein bisschen) +)?(lauter|leiser)$`)
-	reMute     = regexp.MustCompile(`(?i)^(?:stumm|ton (?:aus|an)|stummschalten|(?:mach|schalte?) (?:den ton|es) (?:aus|an|stumm))$`)
-	reNext     = regexp.MustCompile(`(?i)^(?:nächste[rs]?(?: (?:lied|titel|song|track))?|(?:lied|song|titel) überspringen|überspring(?:e|en)?(?: das lied)?|skip)$`)
-	rePrev     = regexp.MustCompile(`(?i)^(?:vorherige[rs]?|letzte[rs]?|voriges?) (?:lied|titel|song|track)$`)
-	reOn       = regexp.MustCompile(`(?i)^(?:such|suche|zeig|zeige|öffne)(?: mir| mal)* +(?:nach +)?(.+?) +(?:auf|bei|in|über) +(youtube|spotify|google maps|maps|amazon|google)(?: +ab)?$`)
-	reOn2      = regexp.MustCompile(`(?i)^(?:such|suche)(?: mir| mal)* +(?:auf|bei|in) +(youtube|spotify|google maps|maps|amazon|google) +(?:nach +)?(.+)$`)
-	reSearch   = regexp.MustCompile(`(?i)^(?:googel|google|googele|such|suche)(?: mir| mal)*(?: im internet)? +(?:nach +)?(.+)$`)
-	reNav      = regexp.MustCompile(`(?i)^(?:navigiere?|route|bring mich) +(?:zu[rm]?|nach) +(.+)$`)
-	reTime     = regexp.MustCompile(`(?i)^(?:wie spät ist es|wie viel uhr ist es|wieviel uhr ist es|uhrzeit)$`)
-	reDate     = regexp.MustCompile(`(?i)^(?:welcher tag ist heute|welches datum (?:ist|haben wir) heute|der wievielte ist heute|datum|welchen tag haben wir(?: heute)?)$`)
-	reTimer    = regexp.MustCompile(`(?i)^(?:(?:stell|stelle|starte|setz|setze|mach)(?: mir)? +)?(?:einen? +)?(?:timer|wecker)(?: +(?:auf|für|von|in|über))? +(.+)$`)
-	reTimer2   = regexp.MustCompile(`(?i)^(?:(?:stell|stelle|starte|setz|setze)(?: mir)? +)?(?:einen? +)?(.+?)[- ]timer$`)
-	reRemind   = regexp.MustCompile(`(?i)^erinner(?:e)? mich in (.+?(?:sekunden?|minuten?|stunden?))(?:,? +(?:an +(?:den +|die +|das +)?|daran,? +(?:dass +)?)?(.+))?$`)
-	reTimerQ   = regexp.MustCompile(`(?i)^(?:wie lange (?:läuft|geht) (?:der|mein) timer(?: noch)?|(?:welche )?timer(?: anzeigen)?)$`)
-	reTimerX   = regexp.MustCompile(`(?i)^(?:(?:stopp?e?|lösche?|beende) (?:den|die|alle|meinen) timer|timer (?:aus|stopp?|stoppen|löschen|abbrechen))$`)
-	reNote     = regexp.MustCompile(`(?i)^(?:notiz|notiere?(?: dir| mir)?|merk(?:e)? dir|schreib(?:e)?(?: dir| mir)? auf)[ :,]+(?:dass +)?(.+)$`)
-	reRemember = regexp.MustCompile(`(?i)^merk(?:e)? dir(?:,? (?:bitte|mal))*[ ,:]+dass +(.+)$`)
-	reNotes    = regexp.MustCompile(`(?i)^(?:(?:zeig|zeige|lies)(?: mir)?(?: meine| die)? notizen(?: vor)?|meine notizen|was sind meine notizen)$`)
-	reShot     = regexp.MustCompile(`(?i)^(?:(?:mach|mache|zeig|zeige)(?: mir| mal)* +)?(?:einen? +|meinen +|den +)?(?:screenshot|bildschirmfoto|bildschirm)$`)
-	reDesk     = regexp.MustCompile(`(?i)^(?:(?:zeig|zeige)(?: mir)?(?: den)? desktop|(?:minimiere )?alles? (?:minimieren|weg)|minimiere alles?|desktop frei)$`)
-	reStatus   = regexp.MustCompile(`(?i)^(?:(?:pc|computer|system)[- ]?status|wie (?:geht es|gehts|geht's) (?:dem|meinem) (?:pc|computer)|(?:wie voll ist (?:der|mein) )?akku(?:stand)?|status)$`)
-	reWeather  = regexp.MustCompile(`(?i)^(?:wie (?:ist|wird) (?:das |heute das )?wetter|wetter|regnet es|wie warm ist es|wie kalt ist es)(?: (?:heute|draußen|gerade|morgen))*(?: +in +(.+?))?(?: (?:heute|gerade|morgen))?$`)
-	reLock     = regexp.MustCompile(`(?i)^(?:sperre?(?: (?:den|meinen))? (?:pc|computer|bildschirm)|(?:(?:den|meinen) )?(?:pc|computer|bildschirm) sperren)$`)
-	reOff      = regexp.MustCompile(`(?i)^(?:(?:fahr|fahre)(?: (?:den|meinen))? (?:pc|computer|rechner) (?:runter|herunter)|(?:(?:den|meinen) )?(?:pc|computer|rechner) (?:runterfahren|herunterfahren|ausschalten|ausmachen|aus)|(?:mach|schalte?) (?:den|meinen) (?:pc|computer|rechner) aus|herunterfahren|runterfahren)$`)
-	reRestart  = regexp.MustCompile(`(?i)^(?:starte (?:den|meinen) (?:pc|computer|rechner) neu|(?:(?:den|meinen) )?(?:pc|computer|rechner) neu ?starten|neustart|neu ?starten)$`)
-	reSleep    = regexp.MustCompile(`(?i)^(?:energie ?sparen|ruhezustand|standby|energiesparmodus|(?:versetz|versetze|schick|schicke) (?:den|meinen) (?:pc|computer) (?:in den (?:ruhezustand|standby|energiesparmodus)|schlafen))$`)
-	reCancel   = regexp.MustCompile(`(?i)^(?:abbrechen|brich ab|nicht (?:herunterfahren|runterfahren)|herunterfahren abbrechen)$`)
-	reHello    = regexp.MustCompile(`(?i)^(?:hallo|hi|hey|moin|servus|guten (?:morgen|tag|abend))$`)
-	reThanks   = regexp.MustCompile(`(?i)^(?:danke|dankeschön|vielen dank|danke dir)$`)
-	reHelp     = regexp.MustCompile(`(?i)^(?:hilfe|was kannst du(?: alles)?|befehle)$`)
+	reOpen    = regexp.MustCompile(`(?i)^(?:öffne|öffnen|starte|start)(?: mal| mir| bitte)* +(?:(?:den|die|das|meinen|meine|mein) +)?(.+)$`)
+	reOpen2   = regexp.MustCompile(`(?i)^mach(?:e)?(?: mal| mir| bitte)* +(?:(?:den|die|das|meinen|meine|mein) +)?(.+?) +(?:auf|an)$`)
+	reOpen3   = regexp.MustCompile(`(?i)^(?:(?:den|die|das|meinen|meine|mein) +)?(.+?) +(?:öffnen|starten)$`)
+	reClose   = regexp.MustCompile(`(?i)^(?:schließe?|schliess|beende)(?: mal| bitte)* +(?:(?:den|die|das|meinen|meine|mein) +)?(.+)$`)
+	reClose2  = regexp.MustCompile(`(?i)^mach(?:e)?(?: mal| bitte)* +(?:(?:den|die|das) +)?(.+?) +zu$`)
+	reClose3  = regexp.MustCompile(`(?i)^(?:(?:den|die|das) +)?(.+?) +(?:schließen|beenden)$`)
+	reFolder  = regexp.MustCompile(`(?i)^(downloads?|dokumente|desktop|bilder|fotos|videos|musik)(?:[- ]?ordner)?$`)
+	reDomain  = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/\S*)?$`)
+	reVolSet  = regexp.MustCompile(`(?i)^(?:(?:stell|stelle|mach|setz|setze) +)?(?:die +)?(?:lautstärke|ton|musik)(?: +(?:auf|bei))? +(\d{1,3}) *(?:%|prozent)?$`)
+	reVolUp   = regexp.MustCompile(`(?i)^(?:mach(?:e)?(?: es| das| die musik| den ton)? +)?(?:(viel|etwas|ein bisschen) +)?(lauter|leiser)$`)
+	reMute    = regexp.MustCompile(`(?i)^(?:stumm|ton (?:aus|an)|stummschalten|(?:mach|schalte?) (?:den ton|es) (?:aus|an|stumm))$`)
+	reNext    = regexp.MustCompile(`(?i)^(?:nächste[rs]?(?: (?:lied|titel|song|track))?|(?:lied|song|titel) überspringen|überspring(?:e|en)?(?: das lied)?|skip)$`)
+	rePrev    = regexp.MustCompile(`(?i)^(?:vorherige[rs]?|letzte[rs]?|voriges?) (?:lied|titel|song|track)$`)
+	reOn      = regexp.MustCompile(`(?i)^(?:such|suche|zeig|zeige|öffne)(?: mir| mal)* +(?:nach +)?(.+?) +(?:auf|bei|in|über) +(youtube|spotify|google maps|maps|amazon|google)(?: +ab)?$`)
+	reOn2     = regexp.MustCompile(`(?i)^(?:such|suche)(?: mir| mal)* +(?:auf|bei|in) +(youtube|spotify|google maps|maps|amazon|google) +(?:nach +)?(.+)$`)
+	reSearch  = regexp.MustCompile(`(?i)^(?:googel|google|googele|such|suche)(?: mir| mal)*(?: im internet)? +(?:nach +)?(.+)$`)
+	reNav     = regexp.MustCompile(`(?i)^(?:navigiere?|route|bring mich) +(?:zu[rm]?|nach) +(.+)$`)
+	reTime    = regexp.MustCompile(`(?i)^(?:wie spät ist es|wie viel uhr ist es|wieviel uhr ist es|uhrzeit)$`)
+	reDate    = regexp.MustCompile(`(?i)^(?:welcher tag ist heute|welches datum (?:ist|haben wir) heute|der wievielte ist heute|datum|welchen tag haben wir(?: heute)?)$`)
+	reTimer   = regexp.MustCompile(`(?i)^(?:(?:stell|stelle|starte|setz|setze|mach)(?: mir)? +)?(?:einen? +)?(?:timer|wecker)(?: +(?:auf|für|von|in|über))? +(.+)$`)
+	reTimer2  = regexp.MustCompile(`(?i)^(?:(?:stell|stelle|starte|setz|setze)(?: mir)? +)?(?:einen? +)?(.+?)[- ]timer$`)
+	reRemind  = regexp.MustCompile(`(?i)^erinner(?:e)? mich in (.+?(?:sekunden?|minuten?|stunden?))(?:,? +(?:an +(?:den +|die +|das +)?|daran,? +(?:dass +)?)?(.+))?$`)
+	reTimerQ  = regexp.MustCompile(`(?i)^(?:wie lange (?:läuft|geht) (?:der|mein) timer(?: noch)?|(?:welche )?timer(?: anzeigen)?)$`)
+	reTimerX  = regexp.MustCompile(`(?i)^(?:(?:stopp?e?|lösche?|beende) (?:den|die|alle|meinen) timer|timer (?:aus|stopp?|stoppen|löschen|abbrechen))$`)
+	reNote    = regexp.MustCompile(`(?i)^(?:notiz|notiere?(?: dir| mir)?|merk(?:e)? dir(?:,? bitte)?|schreib(?:e)?(?: dir| mir)? auf)[ :,]+(?:dass +)?(.+)$`)
+	reNotes   = regexp.MustCompile(`(?i)^(?:(?:zeig|zeige|lies)(?: mir)?(?: meine| die)? notizen(?: vor)?|meine notizen|was sind meine notizen)$`)
+	reShot    = regexp.MustCompile(`(?i)^(?:(?:mach|mache|zeig|zeige)(?: mir| mal)* +)?(?:einen? +|meinen +|den +)?(?:screenshot|bildschirmfoto|bildschirm)$`)
+	reDesk    = regexp.MustCompile(`(?i)^(?:(?:zeig|zeige)(?: mir)?(?: den)? desktop|(?:minimiere )?alles? (?:minimieren|weg)|minimiere alles?|desktop frei)$`)
+	reStatus  = regexp.MustCompile(`(?i)^(?:(?:pc|computer|system)[- ]?status|wie (?:geht es|gehts|geht's) (?:dem|meinem) (?:pc|computer)|(?:wie voll ist (?:der|mein) )?akku(?:stand)?|status)$`)
+	reWeather = regexp.MustCompile(`(?i)^(?:wie (?:ist|wird) (?:das |heute das )?wetter|wetter|regnet es|wie warm ist es|wie kalt ist es)(?: (?:heute|draußen|gerade|morgen))*(?: +in +(.+?))?(?: (?:heute|gerade|morgen))?$`)
+	reLock    = regexp.MustCompile(`(?i)^(?:sperre?(?: (?:den|meinen))? (?:pc|computer|bildschirm)|(?:(?:den|meinen) )?(?:pc|computer|bildschirm) sperren)$`)
+	reOff     = regexp.MustCompile(`(?i)^(?:(?:fahr|fahre)(?: (?:den|meinen))? (?:pc|computer|rechner) (?:runter|herunter)|(?:(?:den|meinen) )?(?:pc|computer|rechner) (?:runterfahren|herunterfahren|ausschalten|ausmachen|aus)|(?:mach|schalte?) (?:den|meinen) (?:pc|computer|rechner) aus|herunterfahren|runterfahren)$`)
+	reRestart = regexp.MustCompile(`(?i)^(?:starte (?:den|meinen) (?:pc|computer|rechner) neu|(?:(?:den|meinen) )?(?:pc|computer|rechner) neu ?starten|neustart|neu ?starten)$`)
+	reSleep   = regexp.MustCompile(`(?i)^(?:energie ?sparen|ruhezustand|standby|energiesparmodus|(?:versetz|versetze|schick|schicke) (?:den|meinen) (?:pc|computer) (?:in den (?:ruhezustand|standby|energiesparmodus)|schlafen))$`)
+	reCancel  = regexp.MustCompile(`(?i)^(?:abbrechen|brich ab|nicht (?:herunterfahren|runterfahren)|herunterfahren abbrechen)$`)
+	reHello   = regexp.MustCompile(`(?i)^(?:hallo|hi|hey|moin|servus|guten (?:morgen|tag|abend))$`)
+	reThanks  = regexp.MustCompile(`(?i)^(?:danke|dankeschön|vielen dank|danke dir)$`)
+	reHelp    = regexp.MustCompile(`(?i)^(?:hilfe|was kannst du(?: alles)?|befehle)$`)
 
 	reThisWin   = regexp.MustCompile(`(?i)^(?:das |dieses |mein |aktuelle )*(?:fenster|programm)?$`)
 	reBright    = regexp.MustCompile(`(?i)^(?:mach(?:e)? )?(?:den |die )?(?:bildschirm|helligkeit|monitor)? ?(heller|dunkler)$`)
@@ -126,7 +125,7 @@ func cleanInput(s string) string {
 	}
 }
 
-const helpText = "Sag zum Beispiel: Öffne Spotify und spiel Musik. Spiel Daft Punk. Schließ Chrome. Mach das Fenster groß. Lautstärke auf 30. Schreib Hallo. Nächstes Lied. Timer 10 Minuten. Zeig den Bildschirm. Sperr den PC. Mit einem Claude-Schlüssel in den Einstellungen verstehe ich auch jeden anderen Satz."
+const helpText = "Sag zum Beispiel: Öffne Spotify und spiel Musik. Spiel Daft Punk. Schließ Chrome. Mach das Fenster groß. Lautstärke auf 30. Schreib Hallo. Nächstes Lied. Timer 10 Minuten. Zeig den Bildschirm. Sperr den PC. Räum meine Downloads auf. Such die Datei Rechnung. Bereite meinen PC für einen Gaming-Abend vor."
 
 // parseLocal versteht feste Befehle ohne Internet und ohne Kosten.
 // nil heißt: nicht verstanden.
@@ -309,8 +308,21 @@ func (j *Jarvis) parseExact(t string) (Call, bool) {
 			}
 		}
 	}
-	if m := reRemember.FindStringSubmatch(t); m != nil {
-		return act("remember", Args{"text": "Der Nutzer sagt, dass " + m[1]})
+	if reGaming.MatchString(t) && !reMusicAny.MatchString(t) {
+		return act("gaming", nil)
+	}
+	if m := reTidy.FindStringSubmatch(t); m != nil {
+		f := "downloads"
+		if n := strings.ToLower(m[1] + m[2]); n == "desktop" || n == "schreibtisch" {
+			f = "desktop"
+		}
+		return act("tidy", Args{"folder": f})
+	}
+	if m := reFile.FindStringSubmatch(t); m != nil {
+		if v := strings.ToLower(m[1]); v == "öffne" || strings.HasPrefix(v, "zeig") {
+			return act("open_file", Args{"query": m[2]})
+		}
+		return act("find_files", Args{"query": m[2]})
 	}
 	if m := reNote.FindStringSubmatch(t); m != nil {
 		return act("note_add", Args{"text": m[1]})

@@ -14,8 +14,8 @@ import (
 )
 
 // Rechte: Jede Aktion gehört zu einem Bereich. Für jeden Bereich legt der Nutzer
-// fest, ob Jarvis einfach macht, vorher fragt oder es gar nicht darf. Feste
-// Befehle und Claude gehen beide durch Do und damit durch permit.
+// fest, ob Jarvis einfach macht, vorher fragt oder es gar nicht darf. Jede Aktion
+// geht durch Do und damit durch permit.
 
 const (
 	allow = "erlaubt"
@@ -29,7 +29,6 @@ type right struct {
 	Info   string   `json:"info"`
 	Std    string   `json:"-"`
 	Levels []string `json:"levels"`
-	noPC   bool     // läuft auch bei ausgeschalteter PC-Steuerung
 }
 
 var all = []string{allow, ask, off}
@@ -38,31 +37,24 @@ var rights = []right{
 	{ID: "apps", Name: "Programme und Fenster", Info: "Öffnen, schließen, Tastenkürzel, Lautstärke", Std: allow, Levels: all},
 	{ID: "music", Name: "Musik", Info: "Abspielen, Spotify und Playlists", Std: allow, Levels: all},
 	{ID: "web", Name: "Browser", Info: "Webseiten auf dem PC öffnen", Std: allow, Levels: all},
-	{ID: "read", Name: "Dateien lesen", Info: "Nur deine eigenen Ordner. Gelesene Inhalte gehen an Claude", Std: allow, Levels: all},
-	{ID: "write", Name: "Dateien anlegen und verschieben", Info: "Vor dem Überschreiben fragt Jarvis immer", Std: allow, Levels: all},
-	{ID: "delete", Name: "Dateien löschen", Info: "Nur in den Papierkorb und nie ohne Rückfrage", Std: ask, Levels: []string{ask, off}},
-	{ID: "screen", Name: "Bildschirm ansehen", Info: "Ein Bild deines Bildschirms geht an Claude", Std: allow, Levels: all},
-	{ID: "input", Name: "Maus und Tastatur", Info: "Damit kann Jarvis alles anklicken, was du anklicken kannst. „Fragen“ gilt einmal pro Aufgabe", Std: ask, Levels: all},
-	{ID: "command", Name: "PC-Befehle ausführen", Info: "Für Programmieren, Installationen und Systemeinstellungen. Nie ohne Rückfrage", Std: ask, Levels: []string{ask, off}},
+	{ID: "read", Name: "Dateien suchen und öffnen", Info: "Nur in deinen eigenen Ordnern", Std: allow, Levels: all},
+	{ID: "write", Name: "Dateien sortieren", Info: "Nie ohne Rückfrage, es wird nichts gelöscht oder überschrieben", Std: ask, Levels: []string{ask, off}},
+	{ID: "screen", Name: "Bildschirm zeigen", Info: "Das Bild bleibt auf deinem PC", Std: allow, Levels: all},
 	{ID: "power", Name: "Sperren und Ausschalten", Info: "Herunterfahren bestätigst du immer selbst", Std: allow, Levels: all},
-	{ID: "memory", Name: "Sich Dinge über dich merken", Info: "Liegt nur auf deinem PC und geht mit in Gespräche mit Claude", Std: ask, Levels: all, noPC: true},
 }
 
 // Bereich je Aktion. "" braucht kein Recht. Was hier fehlt, ist verboten.
 var toolRight = map[string]string{
-	"open_app": "apps", "close_app": "apps", "close_apps": "apps", "list_windows": "apps", "window": "apps", "keys": "apps", "type_text": "apps",
-	"volume": "apps", "brightness": "apps", "clipboard": "apps", "show_desktop": "apps", "pc_status": "apps", "open_folder": "apps", "open_file": "apps",
-	"play_music": "music", "media": "music", "spotify": "music",
-	"open_url": "web", "browser_search": "web",
-	"find_files": "read", "list_folder": "read", "read_file": "read",
-	"write_file": "write", "move_files": "write", "make_folder": "write",
-	"delete_files": "delete", "look_at_screen": "screen", "computer": "input", "run_command": "command", "power": "power",
-	"remember": "memory", "forget": "",
-	"plan": "", "ask_user": "", "timer": "", "timer_list": "", "timer_cancel": "", "note_add": "", "notes_read": "", "weather": "",
+	"open_app": "apps", "close_app": "apps", "close_apps": "apps", "window": "apps", "keys": "apps", "type_text": "apps",
+	"volume": "apps", "brightness": "apps", "clipboard": "apps", "show_desktop": "apps", "pc_status": "apps", "open_folder": "apps",
+	"play_music": "music", "media": "music", "open_url": "web", "browser_search": "web",
+	"find_files": "read", "open_file": "read", "tidy": "write", "look_at_screen": "screen", "power": "power",
+	"gaming": "", // jeder Schritt darin wird einzeln geprüft
+	"timer":  "", "timer_list": "", "timer_cancel": "", "note_add": "", "notes_read": "", "weather": "",
 }
 
 // Diese Aktionen stellen ihre Rückfrage selbst, mit genauen Angaben.
-var asksItself = map[string]bool{"close_apps": true, "delete_files": true, "run_command": true}
+var asksItself = map[string]bool{"close_apps": true, "tidy": true}
 
 func findRight(id string) *right {
 	for i := range rights {
@@ -95,7 +87,7 @@ func (j *Jarvis) permit(ctx context.Context, name string, a Args) error {
 		return nil
 	}
 	cfg, r := j.cfg.View(), findRight(id)
-	if cfg.ControlOff && !r.noPC {
+	if cfg.ControlOff {
 		return errors.New("Die PC-Steuerung ist ausgeschaltet. Du kannst sie oben im Fenster wieder einschalten.")
 	}
 	switch cfg.level(id) {
@@ -104,28 +96,10 @@ func (j *Jarvis) permit(ctx context.Context, name string, a Args) error {
 	case off:
 		return fmt.Errorf("Das Recht „%s“ ist in deinen Einstellungen ausgeschaltet.", r.Name)
 	}
-	if asksItself[name] || id == "memory" && !byClaude(ctx) { // selbst gesagt heißt schon ja
+	if asksItself[name] {
 		return nil
 	}
-	perTask := id == "input" || id == "screen"
-	if perTask && j.granted[id] {
-		return nil
-	}
-	q, detail := "Darf ich das machen?", describe(name, a)
-	if id == "memory" {
-		q, detail = "Darf ich mir das merken?", a.str("text")
-	}
-	if perTask {
-		q = map[string]string{"input": "Darf ich für diese Aufgabe Maus und Tastatur benutzen?", "screen": "Darf ich mir für diese Aufgabe deinen Bildschirm ansehen?"}[id]
-		detail = "Du kannst jederzeit mit Strg+Alt+J abbrechen."
-	}
-	if err := j.confirm(ctx, q, detail); err != nil {
-		return err
-	}
-	if perTask && j.granted != nil {
-		j.granted[id] = true
-	}
-	return nil
+	return j.confirm(ctx, "Darf ich das machen?", describe(name, a))
 }
 
 // ---- Rückfragen ----
@@ -138,14 +112,12 @@ type question struct {
 }
 
 var (
-	errNo      = errors.New("Der Nutzer hat Nein gesagt. Mach es nicht und versuch es auch nicht auf einem anderen Weg.")
+	errNo      = errors.New("Okay, dann lasse ich es.")
 	errStopped = errors.New("Abgebrochen.")
 )
 
 // confirm wartet, bis der Nutzer im Fenster oder per Stimme Ja sagt. Keine
-// Antwort ist ein Nein. Claude kann diese Frage nicht selbst beantworten:
-// Während sie offen ist, läuft kein anderes Werkzeug, und Klicks auf das
-// Jarvis-Fenster sind gesperrt.
+// Antwort ist ein Nein.
 func (j *Jarvis) confirm(ctx context.Context, text, detail string) error {
 	q := &question{ID: newToken(), Text: text, Detail: detail, answer: make(chan bool, 1)}
 	j.askMu.Lock()
@@ -159,7 +131,6 @@ func (j *Jarvis) confirm(ctx context.Context, text, detail string) error {
 	}()
 	j.hub.notifyOrOpen(Event{Type: "confirm", ID: q.ID, Text: text, Detail: detail})
 	j.pc.ShowSelf()
-	j.hidden = false
 	select {
 	case <-ctx.Done():
 		return errStopped
@@ -228,7 +199,6 @@ func (j *Jarvis) busy() bool {
 
 type logEntry struct {
 	Time   time.Time `json:"time"`
-	By     string    `json:"by"` // "Befehl" oder "Claude"
 	What   string    `json:"what"`
 	OK     bool      `json:"ok"`
 	Result string    `json:"result,omitempty"`
@@ -300,8 +270,6 @@ func describe(name string, a Args) string {
 		return with("Schließe", s("name"))
 	case "close_apps":
 		return with("Schließe", strings.Join(a.list("names"), ", "))
-	case "list_windows":
-		return "Schaue, was offen ist"
 	case "window":
 		return with(map[string]string{"minimize": "Minimiere", "maximize": "Vergrößere", "restore": "Stelle wieder her:", "close": "Schließe", "focus": "Wechsle zu", "left": "Schiebe nach links:", "right": "Schiebe nach rechts:"}[a.str("command")], orElse(s("name"), "das Fenster"))
 	case "keys":
@@ -321,43 +289,25 @@ func describe(name string, a Args) string {
 	case "open_folder":
 		return with("Öffne den Ordner", s("name"))
 	case "open_file":
-		return with("Öffne", filepath.Base(a.str("path")))
+		return with("Öffne Datei:", s("query"))
 	case "play_music":
 		return with("Spiele", orElse(s("query"), "Musik"))
 	case "media":
 		return with("Musik:", map[string]string{"play": "weiter", "pause": "Pause", "next": "nächster Titel", "previous": "vorheriger Titel"}[a.str("command")])
-	case "spotify":
-		return with("Spotify:", orElse(spotifyLabels[a.str("action")], s("action"))+" "+orElse(s("name"), s("query")))
 	case "open_url":
 		return with("Öffne", s("url"))
 	case "browser_search":
 		return with("Suche im Browser:", s("query"))
 	case "find_files":
 		return with("Suche Dateien:", s("query"))
-	case "list_folder":
-		return with("Schaue in", s("path"))
-	case "read_file":
-		return with("Lese", filepath.Base(a.str("path")))
-	case "write_file":
-		return with("Schreibe", s("path"))
-	case "make_folder":
-		return with("Lege Ordner an:", s("path"))
-	case "move_files":
-		return fmt.Sprintf("%s %d Dateien", map[bool]string{true: "Kopiere", false: "Verschiebe"}[a.flag("copy")], len(a.items("moves")))
-	case "delete_files":
-		return fmt.Sprintf("Lösche %d Dateien", len(a.list("paths")))
+	case "tidy":
+		return with("Sortiere", s("folder"))
+	case "gaming":
+		return "Bereite den Gaming-Abend vor"
 	case "look_at_screen":
 		return "Sehe mir den Bildschirm an"
-	case "computer":
-		return orElse(computerLabels[a.str("action")], a.str("action"))
-	case "run_command":
-		return with("Befehl:", s("command"))
 	case "power":
 		return with("PC:", map[string]string{"lock": "sperren", "sleep": "schlafen", "shutdown": "herunterfahren", "restart": "neu starten", "cancel": "Ausschalten abbrechen"}[a.str("command")])
-	case "remember":
-		return "Merke mir etwas über dich" // der Inhalt steht nur im Gedächtnis, dort lässt er sich löschen
-	case "forget":
-		return "Vergesse etwas"
 	case "timer":
 		return "Stelle einen Timer"
 	case "timer_list", "timer_cancel":
@@ -368,8 +318,6 @@ func describe(name string, a Args) string {
 		return "Lese deine Notizen"
 	case "weather":
 		return with("Wetter", s("city"))
-	case "ask_user":
-		return with("Frage dich:", s("question"))
 	}
 	return name
 }

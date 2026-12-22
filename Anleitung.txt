@@ -1,4 +1,7 @@
-JARVIS 3
+JARVIS 3 – KOMPLETT KOSTENLOS
+
+Jarvis braucht kein Konto, keinen Schlüssel und kein Abo. Es gibt nichts, wo du
+etwas bezahlen könntest.
 
 1. EINRICHTEN
    - Jarvis.zip entpacken und Jarvis.exe doppelklicken. Windows warnt vielleicht
@@ -8,70 +11,49 @@ JARVIS 3
    - Wenn das Jarvis-Fenster offen ist: unten Rechtsklick auf das Symbol >
      An Taskleiste anheften.
 
-2. FREI REDEN MIT CLAUDE (kostet pro Nutzung etwas)
-   Einstellungen > Verbindungen > Claude-Schlüssel. Den Schlüssel erstellst du
-   auf platform.claude.com. Damit kann Jarvis ganze Aufgaben erledigen, zum
-   Beispiel:
-     Bereite meinen PC für einen Gaming-Abend vor
-     Räum meine Downloads auf
-     Fass mir die PDF Rechnung Mai zusammen
-     Such mir drei gute Kopfhörer unter 100 Euro und vergleich sie
-     Was siehst du auf meinem Bildschirm?
-     Schreib mir ein kleines Programm, das ... und teste es
-   Dort legst du auch fest, wie viel es im Monat höchstens kosten darf. Die
-   Anzeige ist geschätzt, die genaue Summe steht bei Claude.
-
-3. SPOTIFY VERBINDEN (optional, braucht Spotify Premium)
-   Einstellungen > Verbindungen > Spotify. Die drei Schritte stehen dort.
-   Ohne Verbindung steuert Jarvis das Spotify-Fenster.
-
-4. OHNE SCHLÜSSEL UND KOSTENLOS
+2. WAS DU SAGEN KANNST
+   Abläufe   Bereite meinen PC für einen Gaming-Abend vor
+             Räum meine Downloads auf / Räum den Desktop auf
    Musik     Öffne Spotify und spiel Musik / Spiel Daft Punk / Spiel meine
              Lieblingssongs / Pause / Weiter / Nächstes Lied / Lauter
+   YouTube   Spiel Daft Punk auf YouTube
    Programme Öffne Word und Excel / Schließ Chrome / Öffne die Einstellungen
+   Dateien   Such die Datei Rechnung / Öffne die Datei Rechnung Mai
    Fenster   Mach das Fenster groß / Minimiere Spotify / Wechsel zu Chrome
    Tippen    Schreib Hallo Welt / Kopieren / Einfügen / Rückgängig / Speichern
    Browser   Neuer Tab / Tab schließen / Scroll runter / Zurück / Such nach ...
    PC        Lautstärke auf 30 / Mach den Bildschirm dunkler / Sperr den PC /
              Fahr den PC runter / Zeig den Bildschirm
    Sonst     Timer 10 Minuten / Notiz: Milch kaufen / Wie ist das Wetter in Köln
-             Merk dir, dass ich gern Techno höre
 
-5. SPRECHEN
+3. SPRECHEN
    Mikrofon oder Lichtform anklicken, oder Strg+Alt+J drücken. Mit
    Einstellungen > Auf "Jarvis" hören reicht das Wort Jarvis. Dafür muss das
-   Fenster offen oder klein in der Taskleiste sein. Zusammen mit "Mit Windows
-   starten" ist Jarvis immer da.
+   Fenster offen oder klein in der Taskleiste sein.
 
-6. DU BESTIMMST
-   - Schalter "PC-Steuerung" oben: aus heißt, Jarvis kann nur noch reden.
+4. DU BESTIMMST
+   - Schalter "PC-Steuerung" oben: aus heißt, Jarvis fasst den PC nicht mehr an.
    - Einstellungen > Rechte: für jeden Bereich Erlaubt, Fragen oder Aus.
-   - Stopp-Knopf, Esc, "Stopp" sagen oder Strg+Alt+J bricht die Aufgabe ab.
+   - Stopp-Knopf, Esc, "Stopp" sagen oder Strg+Alt+J bricht ab.
    - Ablauf: jede Aktion mit Uhrzeit. Auch als Datei protokoll.jsonl.
-   - Immer mit Rückfrage: Löschen (nur in den Papierkorb), Überschreiben,
-     PC-Befehle und Installationen, Herunterfahren, mehrere Programme schließen.
-   - Vor Logins, Käufen und Nachrichten hat Jarvis die feste Anweisung, dich zu
-     fragen. Das entscheidet Claude selbst, es ist keine technische Sperre. Schau
-     deshalb zu, wenn Jarvis Maus und Tastatur benutzt.
-   - Passwörter und Zahlungsdaten tippst du selbst ein.
+   - Immer mit Rückfrage: Dateien sortieren, mehrere Programme schließen,
+     Herunterfahren und Neustart.
 
-7. NEUE VERSIONEN
+5. NEUE VERSIONEN
    Kommen von allein. Jarvis schaut alle 30 Minuten auf GitHub nach, prüft die
    neue Version und startet sich neu, wenn du ihn drei Minuten nicht benutzt
    hast und kein Timer läuft. Mit "Aktualisieren" geht es sofort.
 
-8. DATENSCHUTZ
-   Deine Einstellungen, das Gedächtnis und das Protokoll liegen nur auf deinem
-   PC in %AppData%\Jarvis. Schlüssel und Spotify-Zugang sind dort verschlüsselt.
-   Nach draußen geht nur: gesprochene Sprache an den Browser-Dienst (Microsoft
-   oder Google); Fragen, gelesene Dateien, Bildschirmbilder und Gemerktes an
-   Claude, wenn du mit Claude arbeitest; Musikwünsche an Spotify; die Stadt an
-   den Wetterdienst Open-Meteo; die Frage nach neuen Versionen an GitHub.
+6. DATENSCHUTZ
+   Einstellungen, Notizen und Protokoll liegen nur auf deinem PC. Nach draußen
+   geht nur: gesprochene Sprache an den Browser-Dienst (Microsoft oder Google),
+   die Stadt an den Wetterdienst Open-Meteo und die Frage nach neuen Versionen
+   an GitHub. Suchen, Musik und Webseiten öffnen sich in deinen Programmen.
 
-9. KLAPPT ETWAS NICHT?
-   Einstellungen > Selbsttest starten > Ergebnis kopieren und Claude schicken.
+7. KLAPPT ETWAS NICHT?
+   Einstellungen > Selbsttest starten > Ergebnis kopieren und schicken.
    Darin stehen auch deine letzten Befehle.
 
-10. ENTFERNEN
+8. ENTFERNEN
    Autostart ausschalten, Jarvis beenden, dann diese Ordner löschen:
    %LocalAppData%\Programs\Jarvis und %AppData%\Jarvis

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
 	"path/filepath"
 	"regexp"
@@ -17,15 +16,9 @@ type Jarvis struct {
 	pc      Desktop
 	hub     *Hub
 	journal *journal
-	memory  *memory
-	spotify *spotify
 
 	mu       sync.Mutex // schützt alles bis zur Leerzeile
 	lastUsed time.Time
-	brain    brain
-	granted  map[string]bool // für diese Aufgabe erlaubt
-	scale    float64         // Bildschirm im Verhältnis zum letzten Bild
-	hidden   bool            // eigenes Fenster ist gerade aus dem Weg
 
 	runMu  sync.Mutex
 	cancel context.CancelFunc // bricht die laufende Aufgabe ab
@@ -38,8 +31,7 @@ type Jarvis struct {
 }
 
 func newJarvis(cfg *Config, pc Desktop, hub *Hub) *Jarvis {
-	dir := filepath.Dir(cfg.path)
-	return &Jarvis{lastUsed: time.Now(), cfg: cfg, pc: pc, hub: hub, journal: openJournal(dir), memory: openMemory(dir), spotify: &spotify{cfg: cfg, pc: pc}}
+	return &Jarvis{lastUsed: time.Now(), cfg: cfg, pc: pc, hub: hub, journal: openJournal(filepath.Dir(cfg.path))}
 }
 
 type Reply struct {
@@ -87,9 +79,7 @@ func (j *Jarvis) Handle(ctx context.Context, text string) (r Reply) {
 		}
 		free := false
 		for range 100 { // kurze Befehle abwarten
-			if sleep(ctx, 100*time.Millisecond) != nil {
-				return Reply{Text: errStopped.Error()}
-			}
+			time.Sleep(100 * time.Millisecond)
 			if free = j.mu.TryLock(); free {
 				break
 			}
@@ -102,33 +92,19 @@ func (j *Jarvis) Handle(ctx context.Context, text string) (r Reply) {
 	defer func() { j.lastUsed = time.Now() }()
 	ctx, end := j.begin(ctx)
 	defer end()
-	j.granted, j.hidden = map[string]bool{}, false
-	defer func() {
-		if j.hidden {
-			j.pc.ShowSelf()
-		}
-	}()
 
-	key := j.cfg.Key()
 	calls := j.parseLocal(text)
-	if calls == nil && key == "" {
-		calls = j.guess(text) // ohne Claude lieber sinnvoll raten als aufgeben
+	if calls == nil {
+		calls = j.guess(text) // lieber sinnvoll raten als aufgeben
 	}
-	if calls != nil {
-		r, err := j.runLocal(ctx, calls)
-		var nf notFoundError
-		if err == nil || key == "" || !errors.As(err, &nf) {
-			if err != nil {
-				r.Text = strings.TrimSpace(r.Text + " " + errText(err))
-			}
-			j.brain.noteLocal(text, r.Text)
-			return r
-		}
+	if calls == nil {
+		return Reply{Text: "Ich habe „" + text + "“ gehört, kann damit aber nichts anfangen. Sag Hilfe, dann nenne ich dir Beispiele."}
 	}
-	if key == "" {
-		return Reply{Text: "Ich habe „" + text + "“ gehört. Dafür brauche ich deinen Claude-Schlüssel, den du in den Einstellungen einträgst. Ohne ihn gehen zum Beispiel: Öffne Spotify und spiel Musik."}
+	r, err := j.runLocal(ctx, calls)
+	if err != nil {
+		r.Text = strings.TrimSpace(r.Text + " " + errText(err))
 	}
-	return j.ask(context.WithValue(ctx, claudeKey{}, true), key, text)
+	return r
 }
 
 // idle sagt, ob ein Neustart gerade niemanden stört: kein Befehl, kein Timer.
@@ -156,6 +132,7 @@ func (j *Jarvis) runLocal(ctx context.Context, calls []Call) (Reply, error) {
 			return r, err
 		}
 		texts = append(texts, res.Text)
+		r.More = strings.TrimSpace(r.More + "\n" + res.More)
 		if res.Image != nil {
 			r.Image = res.Image
 		}
@@ -166,9 +143,6 @@ func (j *Jarvis) runLocal(ctx context.Context, calls []Call) (Reply, error) {
 
 // errText lässt eigene deutsche Meldungen durch und versteckt technische.
 func errText(err error) string {
-	if errors.Is(err, errNo) {
-		return "Okay, dann lasse ich es."
-	}
 	s := err.Error()
 	if strings.HasSuffix(s, ".") || strings.HasSuffix(s, "?") {
 		return s
@@ -180,17 +154,11 @@ func errText(err error) string {
 // ---- Ereignisse an offene Fenster ----
 
 type Event struct {
-	Type   string     `json:"type"` // alarm, listen, version, update, confirm, confirmed, step, plan, note, changed
-	Text   string     `json:"text,omitempty"`
-	ID     string     `json:"id,omitempty"`
-	Detail string     `json:"detail,omitempty"`
-	State  string     `json:"state,omitempty"` // bei step: run, ok, fail
-	Plan   []PlanStep `json:"plan,omitempty"`
-}
-
-type PlanStep struct {
-	Text  string `json:"text"`
-	State string `json:"state"` // offen, läuft, fertig
+	Type   string `json:"type"` // alarm, listen, version, update, confirm, confirmed oder step
+	Text   string `json:"text,omitempty"`
+	ID     string `json:"id,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	State  string `json:"state,omitempty"` // bei step: run, ok, fail
 }
 
 type Hub struct {

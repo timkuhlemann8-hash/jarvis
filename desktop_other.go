@@ -3,15 +3,12 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"log"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -57,39 +54,8 @@ func (f *fakeDesktop) Capture() (*image.RGBA, error) {
 	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{20, 60, 120, 255}), image.Point{}, draw.Src)
 	return img, f.did("screenshot")
 }
-func (f *fakeDesktop) MoveMouse(x, y int) error { return f.did("move %d,%d", x, y) }
-func (f *fakeDesktop) MouseButton(b string, down bool) error {
-	return f.did("%s %s", b, map[bool]string{true: "down", false: "up"}[down])
-}
-func (f *fakeDesktop) Wheel(x, y int) error { return f.did("wheel %d,%d", x, y) }
-func (f *fakeDesktop) Cursor() (int, int)   { return 200, 100 }
-func (f *fakeDesktop) Key(n string, down bool) error {
-	return f.did("%s%s", map[bool]string{true: "+", false: "-"}[down], n)
-}
-func (f *fakeDesktop) TypeRaw(t string) error { return f.did("raw %s", t) }
-func (f *fakeDesktop) Windows() []string      { return []string{"chrome | Neuer Tab", "spotify | Spotify"} }
-func (f *fakeDesktop) OpenSpotify() error     { return f.did("open spotify") }
-func (f *fakeDesktop) Trash(p []string) error {
-	bin := filepath.Join(filepath.Dir(f.home), "papierkorb")
-	if err := os.MkdirAll(bin, 0o700); err != nil {
-		return err
-	}
-	for _, x := range p {
-		if err := os.Rename(x, filepath.Join(bin, filepath.Base(x))); err != nil {
-			return err
-		}
-	}
-	return f.did("trash %d", len(p))
-}
-func (f *fakeDesktop) Command(ctx context.Context, s, dir string) (string, error) {
-	_ = f.did("cmd %s", s)
-	c := exec.CommandContext(ctx, "sh", "-c", s)
-	c.Dir = dir
-	b, err := c.CombinedOutput()
-	return string(b), err
-}
-func (f *fakeDesktop) ShowSelf() {}
-func (f *fakeDesktop) HideSelf() {}
+func (f *fakeDesktop) Windows() []string { return []string{"chrome | Neuer Tab", "spotify | Spotify"} }
+func (f *fakeDesktop) ShowSelf()         {}
 func (f *fakeDesktop) Stats() Stats {
 	n := int(time.Now().Unix())
 	return Stats{CPU: 18 + n%23, RAM: 47 + n%5, Disk: 61, Music: "Daft Punk - One More Time", Procs: []Proc{{"chrome", 6 + n%7, 1840}, {"spotify", 2, 410}, {"steam", 1, 380}, {"discord", 1, 350}, {"explorer", 0, 190}}}
@@ -121,11 +87,9 @@ func (f *fakeDesktop) Check() []CheckLine {
 	return []CheckLine{{"Programme gefunden", true, "10"}, {"Spotify", true, "installiert"}, {"Mikrofon-Fenster", false, "Edge und Chrome fehlen"}}
 }
 
-func protect(b []byte) ([]byte, error)   { return b, nil }
-func unprotect(b []byte) ([]byte, error) { return b, nil }
-func showWindow(url, _ string, _ bool)   { fmt.Println("Fenster:", url) }
-func run(_, _ func())                    { select {} }
-func fatal(msg string)                   { log.Fatal(msg) }
+func showWindow(url, _ string, _ bool) { fmt.Println("Fenster:", url) }
+func run(_, _ func())                  { select {} }
+func fatal(msg string)                 { log.Fatal(msg) }
 
 func installSelf(*Config) bool        { return false }
 func startUpdated(string, bool) error { return nil }

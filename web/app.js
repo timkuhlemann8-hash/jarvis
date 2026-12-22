@@ -45,38 +45,9 @@ function showAnswer(text) {
 
 /* ---------- Chat ---------- */
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
-// Links und **fett** in einer Zeile. Alles bleibt Text, nie HTML.
-function inline(text) {
-  return text.split(/(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]|\*\*[^*\n]+\*\*|`[^`\n]+`)/).map((t, i) => {
-    if (i % 2 === 0) return t.replace(/\*\*/g, "");
-    if (t.startsWith("**")) return el("strong", "", t.slice(2, -2));
-    if (t.startsWith("`")) return el("code", "", t.slice(1, -1));
-    const m = t.match(/^\[(.+)\]\((.+)\)$/), a = el("a", "", m ? m[1] : t.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60));
-    a.href = m ? m[2] : t; a.target = "_blank"; a.rel = "noreferrer";
-    return a;
-  });
-}
+// Die ausführliche Liste unter einer Antwort.
 function rich(text) {
-  const out = [];
-  text.split(/^```.*$/m).forEach((part, i) => {
-    if (i % 2) {
-      const b = el("button", "", "Kopieren"), code = part.replace(/^\n|\n$/g, "");
-      b.type = "button";
-      b.onclick = () => copy(code, b);
-      out.push(el("div", "code", b, el("pre", "", code)));
-      return;
-    }
-    let list = null, para = [];
-    const flush = () => { if (para.length) out.push(el("p", "", ...inline(para.join("\n")))); para = []; };
-    for (const l of part.split("\n")) {
-      const item = l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/), head = l.match(/^#{1,4}\s+(.*)$/);
-      if (item) { flush(); if (!list) out.push(list = el("ul")); list.append(el("li", "", ...inline(item[1]))); continue; }
-      list = null;
-      if (head) { flush(); out.push(el("h4", "", ...inline(head[1]))); } else if (l.trim()) para.push(l); else flush();
-    }
-    flush();
-  });
-  return out;
+  return text ? [el("ul", "", ...text.split("\n").filter((l) => l.trim()).map((l) => el("li", "", l.replace(/^- /, ""))))] : [];
 }
 async function copy(text, b) {
   const old = b.textContent;
@@ -125,11 +96,6 @@ function showStep(e) {
   li.className = e.state;
   if (e.detail) li.firstChild.append(el("small", "", e.detail));
 }
-function showPlan(steps) {
-  $("planBox").hidden = !steps?.length;
-  $("plan").replaceChildren(...(steps || []).map((s) => el("li", { "läuft": "run", fertig: "ok" }[s.state] || "", el("span", "", s.text))));
-}
-
 /* ---------- PC-Werte ---------- */
 async function stats() {
   if (document.hidden || !key || !$("system").offsetParent) return;
@@ -329,7 +295,7 @@ async function send(text, quiet) {
   hush(); stopRec();
   if (!quiet) addMessage("me", text);
   $("heard").textContent = text; showAnswer("");
-  if (!beside) { setBusy(true); showPlan(); }
+  if (!beside) setBusy(true);
   setState("thinking");
   let reply;
   try { reply = await run(text); }
@@ -435,9 +401,6 @@ if (key) {
       if (e.state === "run") { doing = e.text; if (state === "thinking") $("status").textContent = doing; }
       return;
     }
-    if (e.type === "plan") { showPlan(e.plan); if (!$("chat").querySelector(".msg.me:last-child .code")) tab("work"); return; }
-    if (e.type === "note") { doing = e.text; if (state === "thinking") $("status").textContent = doing; return; }
-    if (e.type === "changed") { loadSettings(); $("spotState").textContent = e.text; return; }
     if (e.type === "update") {
       $("updText").textContent = "Version " + e.text + " ist da."; $("update").hidden = false;
       return;
@@ -467,11 +430,10 @@ function page(name) {
 }
 document.querySelectorAll("[data-page]").forEach((b) => { b.onclick = () => page(b.dataset.page); });
 async function openSettings(name) {
-  $("setError").textContent = ""; $("spotState").textContent = "";
+  $("setError").textContent = "";
   try { fillSettings(await api("api/settings")); page(name); $("settings").showModal(); } catch (e) { showAnswer(e.message); }
 }
 $("openSettings").onclick = () => openSettings("general");
-$("addKey").onclick = () => openSettings("links");
 function options(box, list, value) {
   box.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === value)));
 }
@@ -479,20 +441,11 @@ function options(box, list, value) {
 function apply(s) {
   last = s;
   $("control").checked = s.control; document.body.classList.toggle("off", !s.control);
-  $("needKey").hidden = s.hasKey;
   wake = s.wake && Boolean(SR);
 }
-function spotifyText(s) {
-  $("spotBtn").textContent = s.spotify ? "Trennen" : "Verbinden";
-  if (s.spotify) $("spotState").textContent = "Spotify ist verbunden.";
-}
 function fillSettings(s) {
-  apply(s); spotifyText(s);
+  apply(s);
   $("sName").value = s.name; $("sCity").value = s.city; $("sAuto").checked = s.autostart; $("sWake").checked = wake; $("sWake").disabled = !SR;
-  $("sKey").value = ""; $("sKey").placeholder = s.hasKey ? "Ist gespeichert" : "sk-ant-…"; $("delKey").hidden = !s.hasKey;
-  $("sLimit").value = s.limit; $("spent").textContent = "Diesen Monat bisher ungefähr " + s.spent.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " Dollar. Die genaue Summe steht bei Claude.";
-  $("sSpot").value = s.spotifyClient; $("redirect").textContent = s.spotifyRedirect;
-  options($("sModel"), Object.entries(s.models).sort((a, b) => (b[0].includes("opus") - a[0].includes("opus")) || (b[0].includes("sonnet") - a[0].includes("sonnet"))), s.model);
   options($("sVoice"), voices.length ? voices.map((v) => [v.name, v.name.replace(/^Microsoft | Online \(Natural\)| - German.*$/g, "")]) : [["", "Keine deutsche Stimme gefunden"]], voice()?.name);
   $("rights").replaceChildren(...s.rights.map((r) => {
     const f = el("fieldset", "", el("div", "name", r.name, el("span", "hint", r.info)));
@@ -503,27 +456,17 @@ function fillSettings(s) {
     })));
     return f;
   }));
-  showFacts(s.memory);
-}
-function showFacts(list) {
-  $("facts").replaceChildren(...(list || []).map((f) => {
-    const b = el("button", "quiet", "Löschen"); b.type = "button";
-    b.onclick = async () => { try { showFacts((await api("api/memory?id=" + f.id, undefined, "DELETE")).memory); } catch (e) { $("setError").textContent = e.message; } };
-    return el("li", "", el("span", "", f.text), b);
-  }));
-  if (!list?.length) $("facts").append(el("li", "", el("span", "hint", "Noch nichts.")));
 }
 async function loadSettings() {
   const s = await api("api/settings");
-  if ($("settings").open) { apply(s); spotifyText(s); } else apply(s);
+  apply(s);
   return s;
 }
 $("setForm").onsubmit = async (e) => {
   e.preventDefault();
   const rights = {};
   last.rights.forEach((r) => { rights[r.id] = $("setForm").elements["r-" + r.id].value; });
-  const body = { name: $("sName").value, city: $("sCity").value, model: $("sModel").value, autostart: $("sAuto").checked, wake: $("sWake").checked, limit: Number($("sLimit").value) || 0, spotifyClient: $("sSpot").value, rights };
-  if ($("sKey").value.trim()) body.key = $("sKey").value.trim();
+  const body = { name: $("sName").value, city: $("sCity").value, autostart: $("sAuto").checked, wake: $("sWake").checked, rights };
   try {
     apply(await api("api/settings", body));
     if ($("sVoice").value) store.set("voice", $("sVoice").value);
@@ -538,19 +481,6 @@ $("tryVoice").onclick = () => {
   synth?.cancel();
   const u = new SpeechSynthesisUtterance("Guten Tag. Ich bin Jarvis und stehe dir zur Verfügung.");
   u.lang = "de-DE"; u.rate = 1.05; u.voice = voices.find((v) => v.name === $("sVoice").value) || null; synth?.speak(u);
-};
-$("copyRedirect").onclick = () => copy($("redirect").textContent, $("copyRedirect"));
-$("spotBtn").onclick = async () => {
-  $("setError").textContent = "";
-  try {
-    if (last.spotify) { fillSettings(await api("api/spotify", { off: true })); $("spotState").textContent = "Spotify ist getrennt."; return; }
-    apply(await api("api/settings", { spotifyClient: $("sSpot").value }));
-    await api("api/spotify", {});
-    $("spotState").textContent = "Melde dich jetzt im Browser bei Spotify an.";
-  } catch (e) { $("setError").textContent = e.message; }
-};
-$("delKey").onclick = async () => {
-  try { apply(await api("api/settings", { key: "" })); $("delKey").hidden = true; $("sKey").placeholder = "sk-ant-…"; } catch (e) { $("setError").textContent = e.message; }
 };
 $("quit").onclick = async () => {
   try { await api("api/quit", {}); } catch { /* ist schon weg */ }

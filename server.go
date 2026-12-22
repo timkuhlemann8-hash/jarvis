@@ -7,10 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io/fs"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -81,15 +79,6 @@ func (s *Server) handler() http.Handler {
 	})
 	auth("GET /api/stats", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.j.pc.Stats()) })
 	auth("GET /api/log", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.j.journal.recent()) })
-	auth("DELETE /api/memory", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.j.memory.remove(r.URL.Query().Get("id")); err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-		s.getSettings(w, r)
-	})
-	auth("POST /api/spotify", s.spotifyLogin)
-	mux.HandleFunc("GET /spotify/callback", s.spotifyDone)
 	auth("GET /api/settings", s.getSettings)
 	auth("POST /api/settings", s.setSettings)
 	auth("POST /api/check", func(w http.ResponseWriter, r *http.Request) {
@@ -175,37 +164,6 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-func (s *Server) spotifyLogin(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Off bool }
-	_ = json.NewDecoder(r.Body).Decode(&in)
-	var err error
-	if in.Off {
-		err = s.j.spotify.logout()
-	} else {
-		var u string
-		if u, err = s.j.spotify.loginURL(); err == nil {
-			err = s.j.pc.OpenURL(u)
-		}
-	}
-	if err != nil {
-		http.Error(w, errText(err), http.StatusBadRequest)
-		return
-	}
-	s.getSettings(w, r)
-}
-
-func (s *Server) spotifyDone(w http.ResponseWriter, r *http.Request) {
-	q, msg := r.URL.Query(), "Spotify ist verbunden. Du kannst dieses Fenster schließen."
-	if q.Get("error") != "" {
-		msg = "Du hast die Anmeldung bei Spotify abgebrochen."
-	} else if err := s.j.spotify.finishLogin(r.Context(), q.Get("state"), q.Get("code")); err != nil {
-		msg = errText(err)
-	}
-	s.j.hub.notify(Event{Type: "changed", Text: msg})
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, `<!doctype html><html lang="de"><meta charset="utf-8"><title>Jarvis und Spotify</title><link rel="stylesheet" href="/style.css"><body class="plain"><p>%s</p></body></html>`, html.EscapeString(msg))
-}
-
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	f, ok := w.(http.Flusher)
 	if !ok {
@@ -255,31 +213,20 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 		rs = append(rs, rightView{r, v.level(r.ID)})
 	}
 	writeJSON(w, map[string]any{
-		"name": v.Name, "city": v.City, "model": v.Model, "models": models, "wake": v.Wake, "control": !v.ControlOff, "rights": rs,
-		"hasKey": s.j.cfg.Key() != "", "autostart": s.j.pc.Autostart(), "version": version,
-		"spotifyClient": v.SpotifyClient, "spotify": v.SpotifyToken != "", "spotifyRedirect": spotifyRedirect,
-		"limit": v.Limit, "spent": v.Spent, "memory": s.j.memory.list(),
+		"name": v.Name, "city": v.City, "wake": v.Wake, "control": !v.ControlOff, "rights": rs,
+		"autostart": s.j.pc.Autostart(), "version": version,
 	})
 }
 
-var reClientID = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
-
 func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name, City, Model, Key, SpotifyClient *string
-		Autostart, Wake, Control              *bool
-		Limit                                 *float64
-		Rights                                map[string]string
+		Name, City               *string
+		Autostart, Wake, Control *bool
+		Rights                   map[string]string
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		http.Error(w, "Ungültig", http.StatusBadRequest)
 		return
-	}
-	if in.SpotifyClient != nil {
-		if t := strings.TrimSpace(*in.SpotifyClient); t != "" && !reClientID.MatchString(t) {
-			http.Error(w, "Die Spotify-Client-ID hat genau 32 Zeichen aus Ziffern und den Buchstaben a bis f.", http.StatusBadRequest)
-			return
-		}
 	}
 	before := s.j.cfg.View()
 	err := s.j.cfg.Update(func(c *Config) {
@@ -288,12 +235,6 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.Control != nil {
 			c.ControlOff = !*in.Control
-		}
-		if in.Limit != nil && *in.Limit >= 0 && *in.Limit <= 10000 {
-			c.Limit = *in.Limit
-		}
-		if in.SpotifyClient != nil && c.SpotifyClient != strings.TrimSpace(*in.SpotifyClient) {
-			c.SpotifyClient, c.SpotifyLogin = strings.TrimSpace(*in.SpotifyClient), ""
 		}
 		for id, l := range in.Rights {
 			if r := findRight(id); r != nil && slices.Contains(r.Levels, l) {
@@ -309,17 +250,9 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		if in.City != nil {
 			c.City = strings.TrimSpace(*in.City)
 		}
-		if in.Model != nil {
-			if _, ok := models[*in.Model]; ok {
-				c.Model = *in.Model
-			}
-		}
 	})
 	if after := s.j.cfg.View(); after.ControlOff && !before.ControlOff {
 		s.j.Stop() // Ausschalten wirkt sofort, auch mitten in einer Aufgabe
-	}
-	if err == nil && in.Key != nil {
-		err = s.j.cfg.SetKey(strings.TrimSpace(*in.Key))
 	}
 	if err == nil && in.Autostart != nil && *in.Autostart != s.j.pc.Autostart() {
 		err = s.j.pc.SetAutostart(*in.Autostart)

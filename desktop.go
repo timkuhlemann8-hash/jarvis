@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"image"
 )
 
@@ -25,18 +24,8 @@ type Desktop interface {
 	ShowDesktop() error
 	SetClipboard(text string) error
 	Capture() (*image.RGBA, error) // Hauptbildschirm in voller Größe
-	MoveMouse(x, y int) error
-	MouseButton(button string, down bool) error
-	Wheel(dx, dy int) error
-	Cursor() (x, y int)
-	Key(name string, down bool) error
-	TypeRaw(text string) error // ins vorderste Fenster, Zeilenumbruch = Enter
 	Windows() []string
-	OpenSpotify() error
-	Trash(paths []string) error // nur in den Papierkorb
-	Command(ctx context.Context, script, dir string) (string, error)
 	ShowSelf() // eigenes Fenster nach vorne
-	HideSelf()
 	Stats() Stats
 	Status() (string, error)
 	Check() []CheckLine

@@ -69,16 +69,15 @@
     </div>
     <div id="chat" role="tabpanel" aria-labelledby="tabChat" tabindex="0">
       <div id="empty">
-        <p id="needKey" hidden>Für freie Aufträge fehlt noch dein Claude-Schlüssel. <button type="button" class="link" id="addKey">Jetzt eintragen</button></p>
         <p>Zum Beispiel:</p>
         <button type="button" data-try>Bereite meinen PC für einen Gaming-Abend vor</button>
         <button type="button" data-try>Mach entspannte Musik an</button>
         <button type="button" data-try>Räum meine Downloads auf</button>
-        <button type="button" data-try>Was siehst du auf meinem Bildschirm?</button>
+        <button type="button" data-try>Öffne Chrome und mach lauter</button>
+        <button type="button" data-try>Timer 10 Minuten</button>
       </div>
     </div>
     <div id="work" role="tabpanel" aria-labelledby="tabWork" tabindex="0" hidden>
-      <section id="planBox" hidden><h2>Plan</h2><ol id="plan"></ol></section>
       <h2>Was Jarvis getan hat</h2>
       <ul id="steps"></ul>
       <p id="noSteps" class="hint">Hier steht jede Aktion, die Jarvis auf deinem PC ausführt.</p>
@@ -99,8 +98,6 @@
       <h2 id="setTitle">Einstellungen</h2>
       <button type="button" role="tab" data-page="general" aria-selected="true">Allgemein</button>
       <button type="button" role="tab" data-page="rights" aria-selected="false">Rechte</button>
-      <button type="button" role="tab" data-page="links" aria-selected="false">Verbindungen</button>
-      <button type="button" role="tab" data-page="facts" aria-selected="false">Gedächtnis</button>
       <button type="button" role="tab" data-page="test" aria-selected="false">Selbsttest</button>
     </nav>
     <div class="pages">
@@ -115,34 +112,11 @@
         <button type="button" id="quit" class="quiet left">Jarvis beenden</button>
       </div>
       <div class="page" id="p-rights" hidden>
-        <p class="hint">Alles, was Jarvis tut, steht unter „Ablauf“. Vor Logins, Käufen, Nachrichten und Installationen soll Jarvis dich immer fragen. Passwörter und Zahlungsdaten gibst du selbst ein.</p>
+        <p class="hint">Alles, was Jarvis tut, steht unter „Ablauf“.</p>
         <div id="rights"></div>
       </div>
-      <div class="page" id="p-links" hidden>
-        <h3>Claude</h3>
-        <p class="hint">Damit versteht Jarvis freie Sätze, recherchiert, liest Dateien und erledigt ganze Aufgaben. Einen Schlüssel erstellst du unter <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>. Du zahlst dort nach Nutzung.</p>
-        <label for="sKey">Claude-Schlüssel</label>
-        <div class="line"><input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button type="button" id="delKey" class="soft" hidden>Entfernen</button></div>
-        <label>Modell<select id="sModel"></select></label>
-        <label>Höchstens pro Monat, in Dollar <span class="hint">0 heißt keine Grenze</span><input id="sLimit" type="number" min="0" max="10000" step="1" inputmode="decimal"></label>
-        <p class="hint" id="spent"></p>
-        <h3>Spotify</h3>
-        <p class="hint">Ohne Verbindung steuert Jarvis das Spotify-Fenster. Mit Verbindung findet er Lieder genauer, legt Playlists an und kennt deine Lieblingskünstler. Du brauchst Spotify Premium.</p>
-        <ol class="hint">
-          <li>Öffne <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com/dashboard</a> und melde dich an.</li>
-          <li>Klick auf „Create app“, wähl „Web API“ und trag als Redirect URI ein: <code id="redirect"></code> <button type="button" class="link" id="copyRedirect">Kopieren</button></li>
-          <li>Kopiere die „Client ID“ hierher. Das „Client secret“ braucht Jarvis nicht.</li>
-        </ol>
-        <label for="sSpot">Client ID</label>
-        <div class="line"><input id="sSpot" autocomplete="off" spellcheck="false"><button type="button" id="spotBtn" class="soft">Verbinden</button></div>
-        <p class="hint" id="spotState" role="status"></p>
-      </div>
-      <div class="page" id="p-facts" hidden>
-        <p class="hint">Das hat sich Jarvis über dich gemerkt. Es liegt nur auf deinem PC und geht mit, wenn du mit Claude sprichst. Sag zum Beispiel: „Merk dir, dass ich gern Techno höre.“</p>
-        <ul id="facts"></ul>
-      </div>
       <div class="page" id="p-test" hidden>
-        <p class="hint">Der Test prüft, ob Jarvis deine Programme, Spotify und die Taskleiste erreicht. Klappt etwas nicht, kopiere das Ergebnis und schick es Claude.</p>
+        <p class="hint">Der Test prüft, ob Jarvis deine Programme, Spotify und die Taskleiste erreicht. Klappt etwas nicht, kopiere das Ergebnis und schick es in unseren Chat.</p>
         <button type="button" id="check" class="soft">Selbsttest starten</button>
         <div id="result" hidden><ul id="lines"></ul><button type="button" id="copyCheck" class="soft">Ergebnis kopieren</button></div>
         <p class="hint" id="ver"></p>
