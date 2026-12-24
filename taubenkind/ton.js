@@ -1,0 +1,87 @@
+// Alle Geräusche entstehen im Browser, es gibt keine Tondateien.
+const Ton = {
+  ctx: null, an: true, takt: 0, naechster: 0,
+  start() {
+    if (!this.ctx) {
+      const K = window.AudioContext || window.webkitAudioContext; if (!K) return;
+      const c = this.ctx = new K();
+      this.aus = c.createGain(); this.aus.gain.value = this.an ? .9 : 0;
+      const presse = c.createDynamicsCompressor(); this.aus.connect(presse); presse.connect(c.destination);
+      this.musik = c.createGain(); this.musik.gain.value = .32; this.musik.connect(this.aus);
+      const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.rausch = n;
+      const summen = () => { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 700; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(this.aus); o.start(); return { o, g }; };
+      this.fremd = summen(); this.eigen = summen();
+    }
+    this.weiter();
+  },
+  weiter() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); },
+  halt() { if (this.ctx) this.ctx.suspend().catch(() => {}); },
+  schalte(an) { this.an = an; if (this.ctx) this.aus.gain.setTargetAtTime(an ? .9 : 0, this.ctx.currentTime, .02); },
+
+  // Ein gerolltes "Gurr": Ton um 400 Hz, dessen Lautstärke schnell flattert
+  gurrTon(t, dauer, f0, f1, laut, roll) {
+    const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), g2 = c.createGain(), f = c.createBiquadFilter(), hk = c.createGain(), flatter = c.createGain(), lfo = c.createOscillator(), lt = c.createGain();
+    o.type = 'triangle'; o2.type = 'sawtooth'; g2.gain.value = .22;
+    for (const x of [o, o2]) { x.frequency.setValueAtTime(f0, t); x.frequency.linearRampToValueAtTime(f1, t + dauer * .45); x.frequency.linearRampToValueAtTime(f0 * .9, t + dauer); }
+    f.type = 'lowpass'; f.frequency.value = 950; f.Q.value = 3;
+    flatter.gain.value = roll ? .55 : 1; lfo.frequency.value = 25; lt.gain.value = roll ? .45 : 0; lfo.connect(lt); lt.connect(flatter.gain);
+    hk.gain.setValueAtTime(0, t); hk.gain.linearRampToValueAtTime(laut, t + .035); hk.gain.setValueAtTime(laut, t + dauer * .6); hk.gain.linearRampToValueAtTime(0, t + dauer);
+    o.connect(f); o2.connect(g2); g2.connect(f); f.connect(flatter); flatter.connect(hk); hk.connect(this.aus);
+    for (const x of [o, o2, lfo]) { x.start(t); x.stop(t + dauer + .02); }
+  },
+  bereit() { return this.ctx && this.ctx.state === 'running'; },
+  gurr() {
+    if (!this.bereit()) return;
+    const t = this.ctx.currentTime + .01, h = .94 + Math.random() * .16, l = .4;
+    if (Math.random() < .5) { this.gurrTon(t, .17, 370 * h, 400 * h, l * .8, true); this.gurrTon(t + .2, .46, 400 * h, 500 * h, l, true); this.gurrTon(t + .7, .2, 390 * h, 350 * h, l * .7, false); }
+    else { this.gurrTon(t, .5, 380 * h, 470 * h, l, true); this.gurrTon(t + .54, .26, 430 * h, 380 * h, l * .8, true); }
+  },
+  taube(n) {
+    if (!this.bereit()) return;
+    const t = this.ctx.currentTime, f = 560 * Math.pow(2, [0, 2, 4, 7, 9, 12][Math.min(n, 5)] / 12);
+    this.gurrTon(t, .13, f, f * 1.25, .3, true); this.zisch(t, .06, 2600, .1);
+  },
+  zisch(t, d, f, l, typ = 'bandpass', ziel = this.aus) {
+    const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.rausch; s.loop = true; b.type = typ; b.frequency.value = f; g.gain.setValueAtTime(l, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    s.connect(b); b.connect(g); g.connect(ziel); s.start(t, Math.random()); s.stop(t + d);
+  },
+  pieps(t, f, d, l, typ = 'square', f2 = f, ziel = this.aus) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = typ; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(l, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g); g.connect(ziel); o.start(t); o.stop(t + d);
+  },
+  sprung() { if (this.bereit()) { const t = this.ctx.currentTime; for (let i = 0; i < 3; i++) this.zisch(t + i * .07, .07, 900, .3); this.pieps(t, 300, .18, .1, 'triangle', 620); } },
+  ducken() { if (this.bereit()) this.zisch(this.ctx.currentTime, .3, 500, .35); },
+  kraft() { if (this.bereit()) [523, 659, 784, 1047].forEach((f, i) => this.pieps(this.ctx.currentTime + i * .07, f, .2, .16, 'triangle')); },
+  ramm() { if (this.bereit()) { const t = this.ctx.currentTime; this.pieps(t, 190, .25, .5, 'triangle', 60); this.zisch(t, .22, 1400, .5); } },
+  rempler() { if (this.bereit()) this.pieps(this.ctx.currentTime, 150, .15, .4, 'triangle', 80); },
+  crash() {
+    if (!this.bereit()) return; const t = this.ctx.currentTime;
+    this.zisch(t, .5, 700, .9, 'lowpass'); this.pieps(t, 140, .4, .6, 'triangle', 40);
+    for (let i = 0; i < 7; i++) this.zisch(t + .15 + i * .08, .07, 1100, .3);
+    this.gurrTon(t + .35, .8, 420, 250, .4, true);
+  },
+  // eigen: 0..1 Fahrt auf dem Lime, fremd: 0..1 Nähe des nächsten Scooters
+  motor(eigen, fremd, hoehe) {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    this.eigen.g.gain.setTargetAtTime(eigen * .07, t, .08); this.eigen.o.frequency.setTargetAtTime(110 + 70 * eigen, t, .2);
+    this.fremd.g.gain.setTargetAtTime(fremd * .13, t, .05); this.fremd.o.frequency.setTargetAtTime(hoehe, t, .05);
+  },
+  beat(schnell) {
+    if (!this.bereit()) return;
+    const c = this.ctx, s = 60 / (schnell ? 128 : 112) / 4;
+    if (this.naechster < c.currentTime) this.naechster = c.currentTime + .05;
+    while (this.naechster < c.currentTime + .15) {
+      const t = this.naechster + (this.takt % 2 ? s * .22 : 0), i = this.takt % 16, takt = (this.takt >> 4) % 4, Z = this.musik;
+      const grund = [98, 116.54, 130.81, 87.31][takt];
+      if (i % 8 === 0 || i === 10) this.pieps(t, 130, .16, 1, 'sine', 42, Z);
+      if (i % 8 === 4) this.zisch(t, .13, 1900, .55, 'bandpass', Z);
+      if (i % 2 === 0) this.zisch(t, .035, 7500, .25, 'highpass', Z);
+      if ([0, 3, 6, 8, 11, 14].includes(i)) this.pieps(t, grund * (i === 11 ? 1.5 : i === 6 ? 2 : 1), .17, .6, 'triangle', undefined, Z);
+      if (i === 4 || i === 12 || i === 7) for (const q of [4, 5, 6]) this.pieps(t, grund * q, .11, .09, 'triangle', undefined, Z);
+      this.takt++; this.naechster += s;
+    }
+  },
+};
