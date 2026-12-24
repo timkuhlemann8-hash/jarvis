@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Taubenkind</title>
-<meta name="claude:search" content="Ein sehr schneller 3D-Endlosläufer im Browser, ähnlich wie Subway Surfers. Man spielt ein gurrendes Kind mit Taubenmütze auf dem Radweg, kickt im Comicstil Leute auf E-Scootern weg, sammelt Tauben und viele Superkräfte und biegt an Ecken um 90 Grad ab. Drei Herzen, Kombos, Kettenreaktionen und Taurin-Rausch. Steuerung per Wischen oder Pfeiltasten. Endless runner, pigeon game.">
+<meta name="claude:search" content="Ein sehr schneller 3D-Endlosläufer im Browser, ähnlich wie Subway Surfers. Man spielt ein gurrendes Kind mit Taubenmütze auf dem Radweg, kickt im Comicstil Leute auf E-Scootern weg, sammelt Tauben und viele Superkräfte und biegt an Ecken um 90 Grad ab. Drei Herzen, Kombos, Kettenreaktionen, Taurin-Rausch und ein riesiges Taubenkind, das die Stadt zerstört. Steuerung per Wischen oder Pfeiltasten. Endless runner, pigeon game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Bowlby+One&display=swap">
 <style>
@@ -31,6 +31,13 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 .kraft i{position:absolute;inset:0;transform-origin:0 50%;background:var(--lime)}
 .kraft span{position:relative;padding-left:12px;color:var(--ink)}
 #herzen{display:flex;gap:4px}#herzen svg{width:29px;height:27px}
+#riss{position:fixed;inset:0;pointer-events:none;opacity:0}#riss svg{width:100%;height:100%;display:block}
+#hell{position:fixed;inset:0;pointer-events:none;opacity:0;background:#fff}
+#beute{position:fixed;left:0;right:0;bottom:13%;z-index:1;text-align:center;pointer-events:none;font:400 clamp(30px,9vw,72px)/1 "Bowlby One",Impact,sans-serif;font-variant-numeric:tabular-nums;color:#ffe14d;-webkit-text-stroke:10px var(--tief);paint-order:stroke fill}
+body::before,body::after{content:"";position:fixed;left:0;right:0;height:9%;background:#10131f;transition:transform .3s;pointer-events:none;z-index:1}
+body::before{top:0;transform:translateY(-101%)}body::after{bottom:0;transform:translateY(101%)}
+.kino::before,.kino::after{transform:none}
+#hud .schild,#kraefte,#multi,#plus{transition:opacity .2s}.kino #hud .schild,.kino #kraefte,.kino #multi,.kino #plus{opacity:0}
 #aua{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 30%,#ff2f5e)}
 #kTaurin i{background:linear-gradient(90deg,#12d6c9,#ff5fa8)}
 #kTaurin.voll{box-shadow:0 0 0 3px #fff}
@@ -98,6 +105,9 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
 <div id="multi" hidden>×2</div>
 <div id="plus" aria-hidden="true"></div>
 <div id="aua"></div>
+<div id="riss" aria-hidden="true"></div>
+<div id="hell"></div>
+<div id="beute"></div>
 <div id="kraefte">
   <div id="herzen" role="img" hidden></div>
   <div class="kraft" id="kTaurin" hidden><i></i><span>Taurin</span></div>
@@ -134,6 +144,7 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
 <script src="ton.js"></script>
 <script src="strecke.js"></script>
 <script src="metzeln.js"></script>
+<script src="kino.js"></script>
 <script src="spiel.js"></script>
 </body>
 </html>

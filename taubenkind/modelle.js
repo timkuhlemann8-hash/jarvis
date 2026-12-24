@@ -33,16 +33,17 @@ class Bau {
     return this;
   }
   box(w, h, d, f, x, y, z, rx, ry, rz) { return this.teil(new THREE.BoxGeometry(w, h, d), f, x, y, z, rx, ry, rz); }
-  kug(r, f, x, y, z, sx = 1, sy = 1, sz = 1, rx, ry, rz) { return this.teil(new THREE.SphereGeometry(r, r < .07 ? (Bau.grob ? 5 : 7) : r < .13 || Bau.grob ? 10 : 14, r < .07 ? (Bau.grob ? 4 : 5) : r < .13 || Bau.grob ? 7 : 10), f, x, y, z, rx, ry, rz, sx, sy, sz); }
-  kup(r, f, x, y, z, rx, ry, rz) { return this.teil(new THREE.SphereGeometry(r, 16, 8, 0, 6.2832, 0, 1.5708), f, x, y, z, rx, ry, rz); }
-  zyl(o, u, h, f, x, y, z, rx, ry, rz, n = 10) { return this.teil(new THREE.CylinderGeometry(o, u, h, n), f, x, y, z, rx, ry, rz); }
-  ring(r, d, f, x, y, z, rx, ry, rz, sx, sy, sz) { return this.teil(new THREE.TorusGeometry(r, d, 8, 18), f, x, y, z, rx, ry, rz, sx, sy, sz); }
+  // Bau.fein: für Nahaufnahmen runder, Bau.grob: für Massen eckiger
+  kug(r, f, x, y, z, sx = 1, sy = 1, sz = 1, rx, ry, rz) { return Bau.fein ? this.teil(new THREE.SphereGeometry(r, 36, 26), f, x, y, z, rx, ry, rz, sx, sy, sz) : this.teil(new THREE.SphereGeometry(r, r < .07 ? (Bau.grob ? 5 : 7) : r < .13 || Bau.grob ? 10 : 14, r < .07 ? (Bau.grob ? 4 : 5) : r < .13 || Bau.grob ? 7 : 10), f, x, y, z, rx, ry, rz, sx, sy, sz); }
+  kup(r, f, x, y, z, rx, ry, rz) { return this.teil(new THREE.SphereGeometry(r, Bau.fein ? 40 : 16, Bau.fein ? 20 : 8, 0, 6.2832, 0, 1.5708), f, x, y, z, rx, ry, rz); }
+  zyl(o, u, h, f, x, y, z, rx, ry, rz, n = 10) { return this.teil(new THREE.CylinderGeometry(o, u, h, Bau.fein ? 32 : n), f, x, y, z, rx, ry, rz); }
+  ring(r, d, f, x, y, z, rx, ry, rz, sx, sy, sz) { return this.teil(new THREE.TorusGeometry(r, d, Bau.fein ? 18 : 8, Bau.fein ? 44 : 18), f, x, y, z, rx, ry, rz, sx, sy, sz); }
   // Rundstab von a nach b
   stab(a, b, d, f, d2 = d) {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), v = B.clone().sub(A), l = v.length();
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
     const e = new THREE.Euler().setFromQuaternion(q), c = A.add(B).multiplyScalar(.5);
-    return this.teil(new THREE.CylinderGeometry(d2, d, l, d < .05 ? 5 : 8), f, c.x, c.y, c.z, e.x, e.y, e.z);
+    return this.teil(new THREE.CylinderGeometry(d2, d, l, Bau.fein ? 26 : d < .05 ? 5 : 8), f, c.x, c.y, c.z, e.x, e.y, e.z);
   }
   dach(w, h, d, f, x, y, z) {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position;

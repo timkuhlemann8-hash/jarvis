@@ -14,7 +14,7 @@ const speicher = {
 
 let szene, kamera, maler, kind, sonne, himmelsLicht, himmelNetz, blase, blasenTex, eyTex, grrTex, schreiTex;
 let hausTypen, reqTypen, taubenNetze, federn, federDaten = [], striche;
-let modus = 'menue', dist = 0, punkte = 0, tauben = 0, tempo = 0, zeit = 0, naechsteReihe, reihe, letzterWeg, kraftBei, kraftNr, rauschStufe, reihenEnde;
+let modus = 'menue', dist = 0, punkte = 0, tauben = 0, tempo = 0, zeit = 0, naechsteReihe, reihe, letzterWeg, kraftBei, stadtBei, kraftNr, rauschStufe, reihenEnde;
 let hindernisse = [], vogel = [], extras = [], vorrat = {};
 let p, fahrt, limeZeit, brotZeit, schutz, stolpern, wackeln, gurrIn, gurrT, blaseZeit, combo, comboZeit, todT, blick = 0;
 // Was die beiden Roller können. limeZeit zählt für den, der gerade gefahren wird.
@@ -66,7 +66,7 @@ function aufbau() {
   kind = baueKind(); szene.add(kind.wurzel);
   // Vorab bauen, damit es unterwegs nicht hakt
   TAUBENKINDER.forEach((_, v) => { vorrat['k' + v] = Array.from({ length: 5 }, () => neuesTaubenkind(v)); });
-  FAHRER.forEach((_, v) => neuerFahrer(v, 0)); metzelAufbau();
+  FAHRER.forEach((_, v) => neuerFahrer(v, 0)); metzelAufbau(); kinoAufbau();
   blasenTex = sprechblasen(['Gurr!', 'Gurruu!', 'Ruckediguh!', 'Gru-gruu!']); eyTex = sprechblasen(['Ey, Digga!', 'Klingel, Mann!', 'Radweg, ey!']); grrTex = sprechblasen(['Gurr?!'])[0]; schreiTex = sprechblasen(['GURRRRR!'])[0];
   blase = new THREE.Sprite(new THREE.SpriteMaterial({ map: blasenTex[0], depthTest: false, fog: false, transparent: true })); blase.visible = false; blase.renderOrder = 20; szene.add(blase);
   passeAn(); addEventListener('resize', passeAn);
@@ -140,7 +140,8 @@ function naechste() {
     else legeTauben(weg_, s - luecke * .4, s + Math.max(2, extra));
   }
   // Superkräfte: die ersten in fester Folge, damit man alles einmal sieht, danach gemischt
-  if (s >= kraftBei) {
+  if (s >= stadtBei) { extras.push({ art: 'stadt', s: s + extra + luecke * .3, x: 0, netz: extraNetz('stadt') }); stadtBei = s + rnd(1700, 2500); }
+  else if (s >= kraftBei) {
     const art2 = FOLGE[kraftNr] || wahl(herzen < 3 && Math.random() < .5 ? ['herz'] : TOPF);
     extras.push({ art: art2, s: s + extra + luecke * .3, x: wahl([-1, 0, 1]) * SPUR, netz: extraNetz(art2) }); kraftNr++; kraftBei = s + v * rnd(2, 3.1) * (1 + s / 4500);
   }
@@ -148,7 +149,7 @@ function naechste() {
 }
 const FOLGE = ['dose', 'dose', 'kanone', 'lime', 'doener', 'dose', 'riese', 'kuki', 'schrei', 'dose', 'dual', 'brot'];
 const TOPF = ['lime', 'kuki', 'dual', 'dose', 'dose', 'dose', 'dose', 'dose', 'dose', 'kanone', 'kanone', 'kanone', 'doener', 'doener', 'doener', 'riese', 'schrei', 'schrei', 'brot', 'herz'];
-const EXTRAS = { lime: ['#4be000', limeScooter], kuki: ['#ff6a00', kukiScooter], dual: ['#17c3ff', dualScooter], dose: ['#12d6c9', energydose], brot: ['#ffe08a', broetchen], kanone: ['#9fc0ff', kanonenrohr], doener: ['#ffb066', doenerspiess], riese: ['#ff9ad0', xxlShake], schrei: ['#ff4b3e', megafon], herz: ['#ff2f5e', herzModell] };
+const EXTRAS = { lime: ['#4be000', limeScooter], kuki: ['#ff6a00', kukiScooter], dual: ['#17c3ff', dualScooter], dose: ['#12d6c9', energydose], brot: ['#ffe08a', broetchen], kanone: ['#9fc0ff', kanonenrohr], doener: ['#ffb066', doenerspiess], riese: ['#ff9ad0', xxlShake], schrei: ['#ff4b3e', megafon], herz: ['#ff2f5e', herzModell], stadt: ['#ffd21f', goldenesEi] };
 function extraNetz(a) {
   return hole('x' + a, () => { const g = new THREE.Group(), [farbe, bau] = EXTRAS[a], m = bau(), r = leuchtring(farbe); r.position.y = .12; m.scale.multiplyScalar(ROLLER[a] ? 1.1 : 1.25); g.add(m, r); g.dreher = m; return g; });
 }
@@ -158,7 +159,8 @@ const grundTempo = s => 23 + 21 * (1 - Math.exp(-s / 1500)) + Math.min(16, s / 7
 function leeren() { for (const o of [...hindernisse, ...extras]) weg(o); hindernisse = []; extras = []; vogel = []; federDaten = []; }
 function zeige(id) { for (const i of ['menue', 'pause', 'ende']) $(i).hidden = i !== id; $('hud').hidden = id === 'menue' || id === 'ende'; }
 function zurueck(start = 0) {
-  leeren(); dist = start; punkte = 0; tauben = 0; tempo = 0; naechsteReihe = start + 40; reihenEnde = start; reihe = 0; letzterWeg = 1; kraftBei = start + 60; kraftNr = 0; rauschStufe = 0; metzelStart();
+  kinoEnde(true); kinoWartet = false;
+  leeren(); dist = start; punkte = 0; tauben = 0; tempo = 0; naechsteReihe = start + 40; reihenEnde = start; reihe = 0; letzterWeg = 1; kraftBei = start + 60; stadtBei = start + 650; kraftNr = 0; rauschStufe = 0; metzelStart();
   kombo = komboZeit = taurin = rauschZeit = zeitlupe = gerade = geradePhi = 0; besteKombo = 1; wechselAlter = 9; vorher = 0; rekordAlt = speicher.hol('rekord', 0); rekordDa = false; meile = 500; neueStrecke(start); fahrt = 'lime';
   p = neuerSpieler(); limeZeit = brotZeit = schutz = stolpern = wackeln = combo = comboZeit = todT = 0; gurrIn = .4; gurrT = 9; blaseZeit = 0;
   steigAb();
@@ -215,7 +217,7 @@ function blaseTex(t, x, y, z, d) { blase.material.map = t; blase.userData = { x,
 
 // ---------- Steuerung ----------
 function lenke(d) {
-  if (modus !== 'lauf') return;
+  if (modus !== 'lauf' || kino) return;
   const e = Weg.kurven[0];
   if (e && !e.ok && d === e.d && dist > e.frei) return biegAb(e);
   const z = p.spur + d; if (z < -1 || z > 1) return;
@@ -231,8 +233,8 @@ function biegAb(e, selbst) {
 }
 // Je schneller, desto knackiger der Sprung, bei gleicher Höhe
 const hast = () => Math.max(1, Math.min(1.45, tempo / 26));
-function springe() { if (modus !== 'lauf') return; if (p.y <= 0) { p.vy = SPRUNG * hast(); p.y = .001; p.rutsch = 0; p.wunsch = 0; Ton.sprung(); } else p.wunsch = .16; }
-function ducke() { if (modus !== 'lauf') return; if (p.y > 0) p.vy = Math.min(p.vy, -24); p.rutsch = .62; Ton.ducken(); }
+function springe() { if (modus !== 'lauf' || kino) return; if (p.y <= 0) { p.vy = SPRUNG * hast(); p.y = .001; p.rutsch = 0; p.wunsch = 0; Ton.sprung(); } else p.wunsch = .16; }
+function ducke() { if (modus !== 'lauf' || kino) return; if (p.y > 0) p.vy = Math.min(p.vy, -24); p.rutsch = .62; Ton.ducken(); }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k) && !(k === ' ' && e.target.tagName === 'BUTTON' && modus !== 'lauf')) e.preventDefault();
@@ -267,7 +269,7 @@ function schritt(dt) {
   tempo = ziehe(tempo, ziel, 2.2, dt); const e = Weg.kurven[0]; let vor = tempo * dt * (stueckBei(dist).d ? .72 : 1);
   punkte += vor * 5 * mal();
   if (e) {
-    if (!e.ok && stark() && dist > e.a - 5) biegAb(e, true);      // Roller und Taurin lenken selbst
+    if (!e.ok && (stark() || kinoWartet) && dist > e.a - 5) biegAb(e, true);      // Roller und Taurin lenken selbst
     if (!e.ok && dist + vor >= e.a) {                              // verpasst: noch ein Stück geradeaus, dann knallt es
       gerade += vor; geradePhi = e.phi; vor = Math.max(0, e.a - .001 - dist); if (gerade > 9.4) { dist += vor; e.ok = true; if (schutz > 0) schutz = 0; treffer({ typ: 'kurve', d: e.d }); if (modus !== 'lauf') return; }
     }
@@ -290,6 +292,8 @@ function schritt(dt) {
   brotZeit = Math.max(0, brotZeit - dt); schutz = Math.max(0, schutz - dt); stolpern = Math.max(0, stolpern - dt); comboZeit -= dt; if (comboZeit < 0) combo = 0;
 
   // Hindernisse
+  // Der Stadt-Zerstörer braucht freie Sicht die Straße runter
+  if (kinoWartet) { const e = Weg.kurven[0]; schutz = Math.max(schutz, .5); if (!stueckBei(dist).d && e.a - dist > 42 && p.y <= 0) return kinoStart(); }
   metzelSchritt(dt); const riesig = kraft.riese > 0;
   let nah = 0, hoehe = 200;
   for (let i = hindernisse.length - 1; i >= 0; i--) {
@@ -334,7 +338,7 @@ function schritt(dt) {
     if (z > -tempo * .45) x.x = ziehe(x.x, p.x, 9, dt);      // Superkräfte fliegen einem zu
     if (Math.abs(z) < 1.3 && Math.abs(x.x - p.x) < 1.4) {
       weg(x); extras.splice(i, 1); stoss = .8; federWolke(p.x, p.y + 1, 0, 24, true); steigere(10); x.art === 'dose' ? Ton.dose() : Ton.kraft();
-      if (ROLLER[x.art]) { steigAb(); fahrt = x.art; limeZeit = ROLLER[fahrt].dauer; kind[fahrt].visible = true; rufe(ROLLER[fahrt].name + '!'); } else if (x.art === 'dose') { if (rauschZeit > 0) { rauschZeit = Math.min(RAUSCH_DAUER, rauschZeit + 4); if (rauschStufe < 5) { rauschStufe++; rufe(['Doppel-Taurin!', 'Mega-Taurin!', 'Ultra-Taurin!', 'Taurin-Gott!'][rauschStufe - 2]); Ton.rausch(); federWolke(p.x, p.y + 1, -1, 60, true); } } else { if (taurin < .5) rufe('Taurin!'); tanke(.55); } } else if (x.art === 'brot') { brotZeit = BROT_DAUER; rufe('Brötchen!'); } else zuender(x.art);
+      if (ROLLER[x.art]) { steigAb(); fahrt = x.art; limeZeit = ROLLER[fahrt].dauer; kind[fahrt].visible = true; rufe(ROLLER[fahrt].name + '!'); } else if (x.art === 'dose') { if (rauschZeit > 0) { rauschZeit = Math.min(RAUSCH_DAUER, rauschZeit + 4); if (rauschStufe < 5) { rauschStufe++; rufe(['Doppel-Taurin!', 'Mega-Taurin!', 'Ultra-Taurin!', 'Taurin-Gott!'][rauschStufe - 2]); Ton.rausch(); federWolke(p.x, p.y + 1, -1, 60, true); } } else { if (taurin < .5) rufe('Taurin!'); tanke(.55); } } else if (x.art === 'brot') { brotZeit = BROT_DAUER; rufe('Brötchen!'); } else if (x.art === 'stadt') { kinoWartet = true; schutz = Math.max(schutz, 3); } else zuender(x.art);
     }
   }
   // Tipps nur in den ersten Runden
@@ -355,7 +359,7 @@ function maleTaube(x, y, z, ry, gr, schlag, neig = 0) {
     _f.premultiply(_m); taubenNetze[s < 0 ? 1 : 2].setMatrixAt(nVogel, _f); }
   nVogel++;
 }
-const _h = new THREE.Color(), NEBEL = new THREE.Color('#ffdfb4'), OBEN = new THREE.Color('#2ea3dc'), LICHT = new THREE.Color('#e2f1ff'), REIN = new THREE.Color('#ffffff');
+const _h = new THREE.Color(), DUESTER = new THREE.Color('#a03a6e'), NEBEL = new THREE.Color('#ffdfb4'), OBEN = new THREE.Color('#2ea3dc'), LICHT = new THREE.Color('#e2f1ff'), REIN = new THREE.Color('#ffffff');
 function stadt(dt) {
   // Standort und Blickrichtung des Kindes in der Stadt
   pose(dist, 0, blickwinkel); blickwinkel.x -= Math.sin(geradePhi) * gerade; blickwinkel.z -= Math.cos(geradePhi) * gerade;
@@ -365,7 +369,9 @@ function stadt(dt) {
   kurve.bx.value = ruhig ? 0 : Math.sin(dist * .0045) * .0007 * Math.min(1, dist / 80);
   // Taurin-Rausch: Himmel und Licht wandern langsam durch die Farben, die Häuser wippen im Takt
   rausch = ziehe(rausch, rauschZeit > 0 ? 1 : 0, 5, dt); const puls = Ton.an && !ruhig ? Ton.puls() : 0;
-  _h.setHSL((zeit * (.13 + .05 * rauschStufe)) % 1, .95, .7); himmelNetz.material.color.copy(REIN).lerp(_h, rausch * .75); szene.fog.color.copy(NEBEL).lerp(_h, rausch * .7); szene.background.copy(OBEN).lerp(_h, rausch * .6); himmelsLicht.color.copy(LICHT).lerp(_h, rausch * .45);
+  _h.setHSL((zeit * (.13 + .05 * rauschStufe)) % 1, .95, .7); himmelNetz.material.color.copy(REIN).lerp(_h, rausch * .75); szene.fog.color.copy(NEBEL).lerp(_h, rausch * .7); himmelsLicht.color.copy(LICHT).lerp(_h, rausch * .45);
+  if (dunkel > .01) { himmelNetz.material.color.lerp(DUESTER, dunkel * .8); szene.fog.color.lerp(DUESTER, dunkel * .75); }
+  szene.background.copy(OBEN).multiply(himmelNetz.material.color);      // nahtlos über dem Himmelsbild
   welt.scale.y = modus === 'lauf' ? 1 + puls * (.012 + .05 * rausch) : 1;
 }
 function male(dt) {
@@ -373,7 +379,7 @@ function male(dt) {
   if (wackeln > 0) wackeln -= dt;
   // Gurren
   if (modus !== 'pause') { gurrT += dt; gurrIn -= dt; blaseZeit -= dt; }
-  if (gurrIn <= 0 && modus !== 'tot' && modus !== 'pause') { gurrIn = modus === 'menue' ? 2.6 : rnd(1.5, 2.7); gurrT = 0; Ton.gurr(); blaseTex(wahl(blasenTex), null, 0, 0, .95); }
+  if (gurrIn <= 0 && !kino && modus !== 'tot' && modus !== 'pause') { gurrIn = modus === 'menue' ? 2.6 : rnd(1.5, 2.7); gurrT = 0; Ton.gurr(); blaseTex(wahl(blasenTex), null, 0, 0, .95); }
   const g = gurrT < .95 ? Math.abs(Math.sin(gurrT * 9)) * (1 - gurrT * .4) : 0;
 
   for (const o of hindernisse) {
@@ -415,7 +421,7 @@ function male(dt) {
     _m.compose(_p.set(f.x, Math.max(.05, f.y), f.z), _q.setFromEuler(_e.set(f.r, f.r * .7, f.r * 1.3)), _s.setScalar(Math.min(1, f.l * 2))); federn.setMatrixAt(nf, _m); federn.setColorAt(nf++, f.f);
   }
   federn.count = nf; federn.instanceMatrix.needsUpdate = federn.instanceColor.needsUpdate = true;
-  striche.visible = (stark() || tempo > 20) && !ruhig;
+  striche.visible = !kino && (stark() || tempo > 20) && !ruhig;
   if (striche.visible) { striche.liste.forEach((s, i) => { if (modus === 'lauf') s.z += tempo * 2.2 * dt; if (s.z > 8) s.z = rnd(-60, -40); _m.makeTranslation(s.x, s.y, s.z); striche.setMatrixAt(i, _m); }); striche.instanceMatrix.needsUpdate = true; }
 
   // Kamera: im Menü von vorn auf das Kind, im Lauf dahinter
@@ -423,10 +429,11 @@ function male(dt) {
   const q = blick * blick * (3 - 2 * blick), hoch = kamera.aspect < 1, w = wackeln > 0 && !ruhig ? wackeln * .5 : 0;
   const mx = hoch ? 0 : -1.05 * Math.min(1.25, kamera.aspect / 1.5), L = (a, b) => a + (b - a) * q;
   kamera.position.set(L(mx, p.x * .68) + rnd(-w, w), L(1.25, 4.25 + p.y * .22 + (gross - 1) * 1.7) + rnd(-w, w), L(hoch ? 3.5 : 3.3, (hoch ? 6.6 : 6.3) - stoss * .9 + (gross - 1) * 2));
-  _l.set(L(mx, p.x * .8), L(hoch ? .74 : .86, 1.15 + p.y * .2 + (gross - 1) * .5), L(0, -5.5)); kamera.lookAt(_l);
+  _l.set(L(mx, p.x * .8), L(hoch ? .74 : .86, 1.15 + p.y * .2 + (gross - 1) * .5 + dunkel * 4), L(0, -5.5)); kamera.lookAt(_l);
   // In Kurven legt sich das Bild
   const bogen = stueckBei(dist).d; rolle = ziehe(rolle, bogen && modus === 'lauf' && !ruhig ? -bogen * .17 : 0, bogen ? 11 : 6, dt); kamera.rotateZ(rolle);
 
+  kinoBild(dt);
   // Beim Turbo weitet sich das Bild
   const extraWinkel = ruhig ? 0 : ziehe(kamera.userData.w || 0, modus === 'menue' ? 0 : (limeZeit > 0 && fahrt === 'kuki' ? 12 : 0) + (rauschZeit > 0 ? 9 : 0) + Math.min(12, Math.max(0, tempo - 20) * .4) - stoss * 5, 6, dt);
   if (Math.abs(extraWinkel - (kamera.userData.w || 0)) > .001) { kamera.userData.w = extraWinkel; kamera.fov = grundWinkel + extraWinkel; kamera.updateProjectionMatrix(); }
@@ -435,7 +442,8 @@ function male(dt) {
     const u = blase.userData, auf = Math.min(1, blaseZeit * 6), gr = (modus === 'menue' ? .72 : 1.15) * auf;
     if (u.fest) { blase.position.set(u.x, u.y, u.z); blase.scale.set(2.1, 1.05, 1); } else { blase.position.set(p.x + (modus === 'menue' ? .5 : .95), p.y + (modus === 'menue' ? 1.68 : 2.05 * gross), .1); blase.scale.set(gr, gr / 2, 1); }
   }
-  maler.render(szene, kamera);
+  if (kino) blase.visible = false;
+  maler.render(szene, kamera); kinoVordergrund();
 }
 const menueTauben = [[-.72, .55, .6], [.78, .35, -.8], [-1.15, -.5, 1.6], [1.25, -.9, -.4], [-.45, -1.5, 2.6], [.55, 1.05, -2.4], [-1.9, -1.8, .3], [2, -2.2, 1]];
 
@@ -470,7 +478,7 @@ let hudAlt = '', herzAlt = -1; const balken = {};
 function anzeige() {
   const h = Math.floor(punkte) + '|' + tauben; if (h !== hudAlt) { hudAlt = h; $('punkte').textContent = kurz(punkte); $('tz').textContent = tauben; }
   const an = modus === 'lauf' || modus === 'pause';
-  const e = Weg.kurven[0], pf = modus === 'lauf' && e && !e.ok && !stark() && dist > e.frei; if ($('pfeil').hidden === !!pf) $('pfeil').hidden = !pf; if (pf) $('pfeil').className = e.d < 0 ? 'links' : 'rechts';
+  const e = Weg.kurven[0], pf = modus === 'lauf' && e && !e.ok && !stark() && !kino && !kinoWartet && dist > e.frei; if ($('pfeil').hidden === !!pf) $('pfeil').hidden = !pf; if (pf) $('pfeil').className = e.d < 0 ? 'links' : 'rechts';
   const m = an ? multi() : 1, M_ = $('multi'); M_.hidden = m < 2; if (M_.zahl !== m) { M_.zahl = m; M_.dataset.s = stufe(); M_.textContent = '×' + m; }
   $('rausch').classList.toggle('an', an && rauschZeit > 0); $('kTaurin').hidden = !an; $('kTaurin').classList.toggle('voll', rauschZeit > 0); $('kTaurin').firstElementChild.style.transform = `scaleX(${taurin})`;
   if (herzAlt !== herzen) { herzAlt = herzen; $('herzen').innerHTML = Array.from({ length: Math.max(3, herzen) }, (_, i) => `<svg viewBox="0 0 24 22"><path d="M12 21 2.5 11.2A5.7 5.7 0 0 1 12 4.6a5.7 5.7 0 0 1 9.500 6.600Z" fill="${i < herzen ? '#ff2f5e' : '#ffffff70'}" stroke="#0a2f6b" stroke-width="2" stroke-linejoin="round"/></svg>`).join(''); $('herzen').ariaLabel = herzen + ' Herzen'; } $('herzen').hidden = !an;
@@ -487,7 +495,7 @@ function schleife(jetzt) {
   requestAnimationFrame(schleife);
   const roh = (jetzt - letzte) / 1000; letzte = jetzt; let dt = Math.min(.1, Math.max(.001, roh));
   if (zeitlupe > 0) { zeitlupe -= dt; if (!ruhig) dt *= .35; }
-  if (modus === 'lauf') { let r = dt; while (r > 0 && modus === 'lauf') { const d = Math.min(r, 1 / 90); schritt(d); r -= d; } if (Ton.an) Ton.beat(stufe(), rauschZeit > 0); }
+  if (modus === 'lauf') { let r = dt; if (kino) { kinoSchritt(dt); r = 0; } while (r > 0 && modus === 'lauf' && !kino) { const d = Math.min(r, 1 / 90); schritt(d); r -= d; } if (Ton.an) Ton.beat(stufe(), rauschZeit > 0); }
   male(modus === 'pause' ? .0001 : dt); anzeige();
   if (modus === 'tot' && todT > 1 && $('ende').hidden) { zeige('ende'); }
   // Ruckelt es, wird das Bild etwas gröber gerechnet

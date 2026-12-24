@@ -62,6 +62,13 @@ const Ton = {
   },
   schuss() { if (this.bereit()) { const t = this.ctx.currentTime; this.gurrTon(t, .09, 760, 1100, .2, true); this.zisch(t, .06, 3000, .2); } },
   blitz() { if (this.bereit()) { const t = this.ctx.currentTime; this.pieps(t, 2400, .12, .12, 'sawtooth', 160); this.zisch(t, .1, 5200, .35, 'highpass'); } },
+  // Stadt-Zerstörer
+  kinoStart() { if (!this.bereit()) return; const t = this.ctx.currentTime; this.pieps(t, 60, 1.4, .5, 'sawtooth', 240, this.musik); this.zisch(t, 1.4, 180, .8, 'lowpass'); for (let i = 0; i < 4; i++) { this.pieps(t + .35 + i * .22, 74, .2, .9, 'sine', 30); this.zisch(t + .35 + i * .22, .16, 300, .6, 'lowpass'); } },
+  kinoSchrei() { if (!this.bereit()) return; const t = this.ctx.currentTime; for (const f of [98, 147, 196, 294, 392]) this.gurrTon(t, 1.15, f, f * 1.5, .3, true); this.zisch(t, 1.6, 260, 1, 'lowpass'); this.pieps(t, 100, 1.2, .9, 'sine', 24); },
+  einsturz() { if (!this.bereit()) return; const t = this.ctx.currentTime; if (t - (this.letzterSturz || 0) < .07) return; this.letzterSturz = t; this.zisch(t, .35, 300 + Math.random() * 500, .55, 'lowpass'); this.pieps(t, 110, .2, .3, 'triangle', 36); },
+  kinoBonk() { if (!this.bereit()) return; const t = this.ctx.currentTime; this.pieps(t, 170, .35, 1, 'sine', 40); for (let i = 0; i < 9; i++) this.pieps(t + .01 + Math.random() * .22, 2200 + Math.random() * 3800, .09, .08, 'triangle'); this.zisch(t, .25, 6000, .5, 'highpass'); this.gurrTon(t + .22, .2, 170, 200, .5, true); this.gurrTon(t + .45, .35, 190, 250, .5, true); },
+  kinoWeg() { if (!this.bereit()) return; const t = this.ctx.currentTime; for (let i = 0; i < 5; i++) this.zisch(t + i * .1, .1, 500 + i * 120, .5); [523, 659, 784, 1047, 1319].forEach((f, i) => this.pieps(t + .1 + i * .07, f, .3, .16, 'triangle')); },
+  plopp(n) { if (this.bereit()) this.pieps(this.ctx.currentTime, 280 + n * 9, .09, .16, 'sine', 620 + n * 12); },
   stampf() { if (this.bereit()) this.pieps(this.ctx.currentTime, 90, .18, .7, 'sine', 34); },
   schrei() { if (this.bereit()) { const t = this.ctx.currentTime; for (const f of [196, 294, 392, 588]) this.gurrTon(t, 1, f, f * 1.4, .3, true); this.zisch(t, .8, 500, .6, 'lowpass'); this.pieps(t, 120, .8, .6, 'sine', 30); } },
   rempler() { if (this.bereit()) this.pieps(this.ctx.currentTime, 150, .15, .4, 'triangle', 80); },

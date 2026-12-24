@@ -78,6 +78,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _hoch = new THREE.Vect
 function metzelBild(dt) {
   gross = ziehe(gross, kraft.riese > 0 && modus !== 'tot' ? 2.3 : 1, 7, dt); kind.wurzel.scale.setScalar(gross);
   for (const g of geschosse) { const t = Math.min(1, g.t / g.d), q = rel(dist + abstand(g.o), g.o.x); maleTaube(p.x + g.seite * .5 * (1 - t) + (q.x - p.x) * t, 1.2 + p.y + Math.sin(t * Math.PI) * 1.1, -.6 + (q.z + .6) * t, Math.PI + q.phi * t, 1.25, Math.sin(zeit * 60) * .7, -.15); }
+  if (kino) for (const k of knalle) k.visible = false;
   for (const k of knalle) if (k.visible) { const u = k.userData; u.t += dt; if (u.t > .38) { k.visible = false; continue; } const s = u.g * (u.t < .07 ? .4 + u.t / .07 * .8 : 1.2 - (u.t - .07) * .5); k.scale.set(s, s, 1); k.material.opacity = Math.min(1, (.38 - u.t) * 8); }
   let n = 0;
   for (let i = blitze.length - 1; i >= 0; i--) {
@@ -85,7 +86,7 @@ function metzelBild(dt) {
     _a.set(p.x, 1.1 + p.y, -.6); for (let j = 1; j <= 7 && n < 60; j++) { const t = j / 7, w = j < 7 ? .55 : 0; _b.set(p.x + (b.x - p.x) * t + rnd(-w, w), 1.1 + rnd(-w, w), -.6 + (b.z + .6) * t + rnd(-w, w)); _m.lookAt(_a, _b, _hoch); _q.setFromRotationMatrix(_m); _s.set(1, 1, _a.distanceTo(_b)); _p.copy(_a).add(_b).multiplyScalar(.5); _m.compose(_p, _q, _s); blitzNetz.setMatrixAt(n++, _m); _a.copy(_b); }
   }
   blitzNetz.count = n; blitzNetz.instanceMatrix.needsUpdate = true;
-  ringNetz.visible = welle > 0; if (welle > 0) { ringNetz.position.set(p.x, .8, 0); ringNetz.scale.setScalar(welle); ringNetz.material.opacity = .8 * (1 - welle / 95); }
+  if (!kino) ringNetz.visible = welle > 0; if (!kino && welle > 0) { ringNetz.position.set(p.x, .8, 0); ringNetz.scale.setScalar(welle); ringNetz.material.opacity = .8 * (1 - welle / 95); }
   spiesse.visible = kraft.doener > 0 && modus !== 'tot'; if (spiesse.visible) { spiesse.position.set(p.x, p.y, 0); spiesse.rotation.y = zeit * 9; spiesse.children.forEach(s => { s.rotation.y = zeit * 14; }); }
 }
 
