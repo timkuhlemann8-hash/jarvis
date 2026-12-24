@@ -220,6 +220,17 @@ function limeScooter() {
   return n;
 }
 
+function kukiScooter() {
+  const b = new Bau();
+  scooter(b, { rahmen: '#23262e', akzent: '#ff6a00', dick: 1.25 });
+  b.an; for (const s of [-1, 1]) b.zyl(.05, .005, .34, '#ffb300', s * .1, .3, -.92, 1.57).zyl(.028, .003, .22, '#ffffff', s * .1, .3, -.86, 1.57); b.aus;   // Turboflammen
+  const n = b.netz();
+  for (const [z, ry] of [[.5, 0], [.33, Math.PI]]) {
+    const s = schriftzug('KUKIRIN', '#ff6a00', '#ffffff', .46, .13); s.position.set(0, .87, z); s.rotation.y = ry; n.add(s);
+  }
+  return n;
+}
+
 function broetchen() {
   const b = new Bau();
   b.kug(.34, '#d98a35', 0, 0, 0, 1.3, .72, .85).kug(.3, '#eeb264', 0, .06, 0, 1.25, .75, .8);
@@ -252,15 +263,21 @@ function taubenTeile() {
 }
 
 // ---------- Das Kind ----------
-function baueKind() {
-  const k = { grau: '#8d9bb8', hell: '#b9c4da', dunkel: '#2f374a', haut: '#f6c49d', haar: '#7a4322', rot: '#ff5a4d', jeans: '#2f5fb3' };
+// Andere Taubenkinder, die einem entgegenlaufen: Friedenstaube, Stadttaube, Ringeltaube
+const TAUBENKINDER = [
+  { grau: '#fbf7ee', hell: '#ffffff', dunkel: '#e58aa8', haar: '#e2b04a', jeans: '#e58aa8', rot: '#ffcf1f', schal: '#e5202b', schal2: '#ffffff' },
+  { grau: '#4a4f63', hell: '#7d84a0', dunkel: '#16181f', haar: '#1d1512', jeans: '#e0a21b', rot: '#ffffff', schal: '#ffcf1f', schal2: '#e5202b', haut: '#9a6440' },
+  { grau: '#b9693f', hell: '#e9b48b', dunkel: '#5a2c17', haar: '#c2461d', jeans: '#23793a', rot: '#0f55b8', schal: '#17c3ff', schal2: '#ffffff', haut: '#ffd9bd' },
+];
+function baueKind(farben = {}, spieler = true) {
+  const k = { schal: '#2aa57e', schal2: '#9a55b8', grau: '#8d9bb8', hell: '#b9c4da', dunkel: '#2f374a', haut: '#f6c49d', haar: '#7a4322', rot: '#ff5a4d', jeans: '#2f5fb3', ...farben };
   const wurzel = new THREE.Group(), dreh = new THREE.Group(), koerper = new THREE.Group();
   wurzel.add(dreh); dreh.add(koerper);
   const gelenk = (eltern, x, y, z, bau) => { const g = new THREE.Group(); g.position.set(x, y, z); g.add(bau.netz()); eltern.add(g); return g; };
 
   const rumpf = new Bau();
   rumpf.kug(.235, k.grau, 0, .6, 0, 1, 1.02, .88).kug(.2, k.grau, 0, .76, 0, 1, .75, .85).kug(.16, k.hell, 0, .6, .1, .95, 1.15, .8);
-  rumpf.ring(.15, .055, '#2aa57e', 0, .87, 0, 1.57).ring(.165, .045, '#9a55b8', 0, .815, 0, 1.57);
+  rumpf.ring(.15, .055, k.schal, 0, .87, 0, 1.57).ring(.165, .045, k.schal2, 0, .815, 0, 1.57);
   for (const [i, f] of [[-2, k.dunkel], [-1, k.hell], [0, k.dunkel], [1, k.hell], [2, k.dunkel]])      // Schwanzfedern
     rumpf.box(.085, .025, .34, f, i * .065, .47 - Math.abs(i) * .008, -.32, .35, i * .2);
   rumpf.box(.3, .035, .03, k.dunkel, 0, .66, -.19, -.1).box(.26, .035, .03, k.dunkel, 0, .58, -.205);
@@ -296,8 +313,9 @@ function baueKind() {
   const mund = new THREE.Mesh(new Bau().kug(.05, '#8c2f2a', 0, 0, 0, 1, 1, .4).kug(.026, '#ff8d85', 0, -.02, .012, 1, .6, .4).geo(), M.farbe);
   mund.position.set(0, .115, .243); kopf.add(mund);
 
-  const roller = limeScooter(); roller.visible = false; dreh.add(roller);
-  return { wurzel, dreh, koerper, kopf, mund, armL: arm(-1), armR: arm(1), beinL: bein(-1), beinR: bein(1), roller };
+  const teile = { wurzel, dreh, koerper, kopf, mund, armL: arm(-1), armR: arm(1), beinL: bein(-1), beinR: bein(1) };
+  if (spieler) for (const [n, m] of [['lime', limeScooter()], ['kuki', kukiScooter()]]) { m.visible = false; dreh.add(m); teile[n] = m; }
+  return teile;
 }
 
 // ---------- Straße und Häuser ----------

@@ -32,9 +32,9 @@ const Ton = {
     for (const x of [o, o2, lfo]) { x.start(t); x.stop(t + dauer + .02); }
   },
   bereit() { return this.ctx && this.ctx.state === 'running'; },
-  gurr() {
+  gurr(leise = 1, hoch = 1) {
     if (!this.bereit()) return;
-    const t = this.ctx.currentTime + .01, h = .94 + Math.random() * .16, l = .4;
+    const t = this.ctx.currentTime + .01, h = (.94 + Math.random() * .16) * hoch, l = .4 * leise;
     if (Math.random() < .5) { this.gurrTon(t, .17, 370 * h, 400 * h, l * .8, true); this.gurrTon(t + .2, .46, 400 * h, 500 * h, l, true); this.gurrTon(t + .7, .2, 390 * h, 350 * h, l * .7, false); }
     else { this.gurrTon(t, .5, 380 * h, 470 * h, l, true); this.gurrTon(t + .54, .26, 430 * h, 380 * h, l * .8, true); }
   },
