@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Taubenkind</title>
-<meta name="claude:search" content="Ein sehr schneller 3D-Endlosläufer im Browser, ähnlich wie Subway Surfers. Man spielt ein gurrendes Kind mit Taubenmütze auf dem Radweg, kickt im Comicstil Leute auf E-Scootern weg, sammelt Tauben und viele Superkräfte und biegt an Ecken um 90 Grad ab. Drei Herzen, Kombos, Kettenreaktionen, Taurin-Rausch und ein riesiges Taubenkind, das die Stadt zerstört. Steuerung per Wischen oder Pfeiltasten. Endless runner, pigeon game.">
+<meta name="claude:search" content="Ein sehr schneller 3D-Endlosläufer im Browser, ähnlich wie Subway Surfers. Man spielt ein gurrendes Kind mit Taubenmütze auf dem Radweg, kickt im Comicstil Leute auf E-Scootern weg, sammelt Tauben und viele Superkräfte und biegt an Ecken um 90 Grad ab. Drei Herzen, Kombos, Kettenreaktionen, Taurin-Rausch und sechs Kinoszenen, in denen Jet, Heli, UFO oder Riesenkind die Stadt zerstören. Steuerung per Wischen oder Pfeiltasten. Endless runner, pigeon game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Bowlby+One&display=swap">
 <style>
@@ -32,6 +32,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 .kraft span{position:relative;padding-left:12px;color:var(--ink)}
 #herzen{display:flex;gap:4px}#herzen svg{width:29px;height:27px}
 #riss{position:fixed;inset:0;pointer-events:none;opacity:0}#riss svg{width:100%;height:100%;display:block}
+#reifen{position:fixed;top:0;bottom:0;left:50%;width:min(46vw,300px);margin-left:calc(min(46vw,300px)/-2);pointer-events:none;opacity:0;background:repeating-linear-gradient(90deg,#0000 0 21%,#14161dd9 21% 25%),repeating-linear-gradient(26deg,#14161de6 0 15px,#0000 15px 27px)}
 #hell{position:fixed;inset:0;pointer-events:none;opacity:0;background:#fff}
 #beute{position:fixed;left:0;right:0;bottom:13%;z-index:1;text-align:center;pointer-events:none;font:400 clamp(30px,9vw,72px)/1 "Bowlby One",Impact,sans-serif;font-variant-numeric:tabular-nums;color:#ffe14d;-webkit-text-stroke:10px var(--tief);paint-order:stroke fill}
 body::before,body::after{content:"";position:fixed;left:0;right:0;height:9%;background:#10131f;transition:transform .3s;pointer-events:none;z-index:1}
@@ -106,6 +107,7 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
 <div id="plus" aria-hidden="true"></div>
 <div id="aua"></div>
 <div id="riss" aria-hidden="true"></div>
+<div id="reifen" aria-hidden="true"></div>
 <div id="hell"></div>
 <div id="beute"></div>
 <div id="kraefte">
@@ -145,6 +147,7 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
 <script src="strecke.js"></script>
 <script src="metzeln.js"></script>
 <script src="kino.js"></script>
+<script src="szenen.js"></script>
 <script src="spiel.js"></script>
 </body>
 </html>

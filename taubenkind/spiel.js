@@ -140,7 +140,7 @@ function naechste() {
     else legeTauben(weg_, s - luecke * .4, s + Math.max(2, extra));
   }
   // Superkräfte: die ersten in fester Folge, damit man alles einmal sieht, danach gemischt
-  if (s >= stadtBei) { extras.push({ art: 'stadt', s: s + extra + luecke * .3, x: 0, netz: extraNetz('stadt') }); stadtBei = s + rnd(1700, 2500); }
+  if (s >= stadtBei) { extras.push({ art: 'stadt', s: s + extra + luecke * .3, x: 0, netz: extraNetz('stadt') }); stadtBei = Infinity; }
   else if (s >= kraftBei) {
     const art2 = FOLGE[kraftNr] || wahl(herzen < 3 && Math.random() < .5 ? ['herz'] : TOPF);
     extras.push({ art: art2, s: s + extra + luecke * .3, x: wahl([-1, 0, 1]) * SPUR, netz: extraNetz(art2) }); kraftNr++; kraftBei = s + v * rnd(2, 3.1) * (1 + s / 4500);
@@ -160,7 +160,7 @@ function leeren() { for (const o of [...hindernisse, ...extras]) weg(o); hindern
 function zeige(id) { for (const i of ['menue', 'pause', 'ende']) $(i).hidden = i !== id; $('hud').hidden = id === 'menue' || id === 'ende'; }
 function zurueck(start = 0) {
   kinoEnde(true); kinoWartet = false;
-  leeren(); dist = start; punkte = 0; tauben = 0; tempo = 0; naechsteReihe = start + 40; reihenEnde = start; reihe = 0; letzterWeg = 1; kraftBei = start + 60; stadtBei = start + 650; kraftNr = 0; rauschStufe = 0; metzelStart();
+  leeren(); dist = start; punkte = 0; tauben = 0; tempo = 0; naechsteReihe = start + 40; reihenEnde = start; reihe = 0; letzterWeg = 1; kraftBei = start + 60; stadtBei = start + 260; kinoBeutel = mische(['riese', 'meteor', 'ufo', 'scooter']).concat('heli', 'jet'); kraftNr = 0; rauschStufe = 0; metzelStart();
   kombo = komboZeit = taurin = rauschZeit = zeitlupe = gerade = geradePhi = 0; besteKombo = 1; wechselAlter = 9; vorher = 0; rekordAlt = speicher.hol('rekord', 0); rekordDa = false; meile = 500; neueStrecke(start); fahrt = 'lime';
   p = neuerSpieler(); limeZeit = brotZeit = schutz = stolpern = wackeln = combo = comboZeit = todT = 0; gurrIn = .4; gurrT = 9; blaseZeit = 0;
   steigAb();
@@ -408,7 +408,7 @@ function male(dt) {
 
   kindPose(dt, g); metzelBild(dt);
   // Schwarm: je 20 Tauben fliegt eine mit
-  if (modus === 'lauf' || modus === 'pause') for (let i = 0; i < Math.min(4, (tauben / 20) | 0); i++) { const s = i % 2 ? 1 : -1, r = i >> 1; maleTaube(p.x - p.dx * .03 + s * (.8 + r * .3) + Math.sin(zeit * 1.9 + i) * .06, .8 + r * .42 + p.y * .8 + Math.sin(zeit * 3 + i * 2) * .08, .45 + r * .35, Math.PI, .58, Math.sin(zeit * 20 + i) * .8, -.1); }
+  if ((modus === 'lauf' || modus === 'pause') && !kino) for (let i = 0; i < Math.min(4, (tauben / 20) | 0); i++) { const s = i % 2 ? 1 : -1, r = i >> 1; maleTaube(p.x - p.dx * .03 + s * (.8 + r * .3) + Math.sin(zeit * 1.9 + i) * .06, .8 + r * .42 + p.y * .8 + Math.sin(zeit * 3 + i * 2) * .08, .45 + r * .35, Math.PI, .58, Math.sin(zeit * 20 + i) * .8, -.1); }
   if (modus === 'tot') for (let i = 0; i < 3; i++) { const a = zeit * 4 + i * 2.09; maleTaube(p.x + Math.cos(a) * .75, 1.45, .5 + Math.sin(a) * .5, -a, .75, Math.sin(zeit * 26 + i) * .8); }
   if (modus === 'menue') menueTauben.forEach(([x, z, r], i) => { const pick = Math.max(0, Math.sin(zeit * 2.3 + i * 2.1)) ** 3; maleTaube(x, .235 - pick * .02, z, r + Math.sin(zeit * .7 + i) * .3, .78, null, pick * .75); });
   for (const n of taubenNetze) { n.count = nVogel; n.instanceMatrix.needsUpdate = true; }
@@ -429,7 +429,7 @@ function male(dt) {
   const q = blick * blick * (3 - 2 * blick), hoch = kamera.aspect < 1, w = wackeln > 0 && !ruhig ? wackeln * .5 : 0;
   const mx = hoch ? 0 : -1.05 * Math.min(1.25, kamera.aspect / 1.5), L = (a, b) => a + (b - a) * q;
   kamera.position.set(L(mx, p.x * .68) + rnd(-w, w), L(1.25, 4.25 + p.y * .22 + (gross - 1) * 1.7) + rnd(-w, w), L(hoch ? 3.5 : 3.3, (hoch ? 6.6 : 6.3) - stoss * .9 + (gross - 1) * 2));
-  _l.set(L(mx, p.x * .8), L(hoch ? .74 : .86, 1.15 + p.y * .2 + (gross - 1) * .5 + dunkel * 4), L(0, -5.5)); kamera.lookAt(_l);
+  _l.set(L(mx, p.x * .8), L(hoch ? .74 : .86, 1.15 + p.y * .2 + (gross - 1) * .5 + dunkel * 4), L(0, -5.5)); if (kino) kinoKamera(dt); kamera.lookAt(_l);
   // In Kurven legt sich das Bild
   const bogen = stueckBei(dist).d; rolle = ziehe(rolle, bogen && modus === 'lauf' && !ruhig ? -bogen * .17 : 0, bogen ? 11 : 6, dt); kamera.rotateZ(rolle);
 
