@@ -25,11 +25,14 @@ const ROLLER = {
 };
 const steigAb = () => { limeZeit = 0; for (const k in ROLLER) kind[k].visible = false; };
 const fest = o => o.typ === 'fahrer' || o.typ === 'kind';   // nur ausweichen hilft
-const BROT_DAUER = 10, RAUSCH_DAUER = 8, MAX_VOGEL = 320, MAX_FEDER = 320;
-// Kombo: Tauben, knappe Ausweicher und Kurven zählen hoch, je 15 gibt es eine Stufe (höchstens mal 8)
+const BROT_DAUER = 10, RAUSCH_DAUER = 10, MAX_VOGEL = 320, MAX_FEDER = 320;
+// Kombo: Tauben, knappe Ausweicher und Kurven zählen hoch, je 4 gibt es eine Stufe (höchstens mal 50)
 let kombo, komboZeit, besteKombo, taurin, rauschZeit, zeitlupe = 0, gerade, geradePhi, wechselAlter, vorher, rekordAlt, rekordDa, meile;
 let rausch = 0, rolle = 0, stoss = 0;   // weiche Werte nur fürs Bild
-const multi = () => Math.min(8, 1 + (kombo / 15 | 0));
+const MAX_MULTI = 50;
+const multi = () => Math.min(MAX_MULTI, 1 + (kombo / 4 | 0));
+const stufe = () => Math.min(8, Math.ceil(multi() / 4));      // für Musik und Farbe
+const kurz = n => n < 1e6 ? Math.floor(n).toLocaleString('de-DE') : (n / (n < 1e9 ? 1e6 : 1e9)).toLocaleString('de-DE', { maximumSignificantDigits: 4, minimumSignificantDigits: 4 }) + (n < 1e9 ? ' Mio.' : ' Mrd.');
 const mal = () => multi() * (limeZeit > 0 ? ROLLER[fahrt].mal : 1) * (rauschZeit > 0 ? 1 + rauschStufe : 1);
 const stark = () => limeZeit > 0 || rauschZeit > 0 || kraft.riese > 0;
 
@@ -143,8 +146,8 @@ function naechste() {
   }
   letzterWeg = weg_; reihe++; reihenEnde = s + extra; naechsteReihe = s + extra + luecke;
 }
-const FOLGE = ['kanone', 'dose', 'lime', 'doener', 'dose', 'riese', 'kuki', 'schrei', 'dose', 'dual', 'brot'];
-const TOPF = ['lime', 'kuki', 'dual', 'dose', 'dose', 'dose', 'kanone', 'kanone', 'kanone', 'doener', 'doener', 'doener', 'riese', 'schrei', 'schrei', 'brot', 'herz'];
+const FOLGE = ['dose', 'dose', 'kanone', 'lime', 'doener', 'dose', 'riese', 'kuki', 'schrei', 'dose', 'dual', 'brot'];
+const TOPF = ['lime', 'kuki', 'dual', 'dose', 'dose', 'dose', 'dose', 'dose', 'dose', 'kanone', 'kanone', 'kanone', 'doener', 'doener', 'doener', 'riese', 'schrei', 'schrei', 'brot', 'herz'];
 const EXTRAS = { lime: ['#4be000', limeScooter], kuki: ['#ff6a00', kukiScooter], dual: ['#17c3ff', dualScooter], dose: ['#12d6c9', energydose], brot: ['#ffe08a', broetchen], kanone: ['#9fc0ff', kanonenrohr], doener: ['#ffb066', doenerspiess], riese: ['#ff9ad0', xxlShake], schrei: ['#ff4b3e', megafon], herz: ['#ff2f5e', herzModell] };
 function extraNetz(a) {
   return hole('x' + a, () => { const g = new THREE.Group(), [farbe, bau] = EXTRAS[a], m = bau(), r = leuchtring(farbe); r.position.y = .12; m.scale.multiplyScalar(ROLLER[a] ? 1.1 : 1.25); g.add(m, r); g.dreher = m; return g; });
@@ -162,7 +165,7 @@ function zurueck(start = 0) {
 }
 function menue() {
   zurueck(); modus = 'menue'; zeige('menue'); Ton.motor(0, 0, 100);
-  const b = speicher.hol('rekord', 0); $('rekord').hidden = !b; $('rekord').textContent = 'Dein Rekord: ' + b.toLocaleString('de-DE') + ' Punkte';
+  const b = speicher.hol('rekord', 0); $('rekord').hidden = !b; $('rekord').textContent = 'Dein Rekord: ' + kurz(b) + ' Punkte';
 }
 function los() { Ton.start(); zurueck(); modus = 'lauf'; tempo = 16; if (speicher.hol('runden', 0) < 2) { tipps = true; tippGezeigt = []; } blick = Math.max(blick, .01); zeige(''); gurrIn = .15; }
 function pause() { if (modus !== 'lauf') return; modus = 'pause'; zeige('pause'); Ton.halt(); }
@@ -178,11 +181,11 @@ function crash(o) {
   rauschZeit = 0; zeitlupe = .3; stoss = 1; navigator.vibrate && navigator.vibrate(120);
   const alt = speicher.hol('rekord', 0), pt = Math.floor(punkte), neu = pt > alt; if (neu) speicher.setz('rekord', pt);
   speicher.setz('runden', speicher.hol('runden', 0) + 1);
-  $('eP').textContent = pt.toLocaleString('de-DE'); $('eT').textContent = tauben; $('neu').hidden = !neu; $('eK').textContent = metzel.toLocaleString('de-DE');
-  $('fehlt').hidden = neu || !alt; $('fehlt').textContent = 'Nur noch ' + (alt - pt + 1).toLocaleString('de-DE') + ' Punkte bis zum Rekord.';
+  $('eP').textContent = kurz(pt); $('eT').textContent = tauben; $('neu').hidden = !neu; $('eK').textContent = metzel.toLocaleString('de-DE');
+  $('fehlt').hidden = neu || !alt; $('fehlt').textContent = 'Nur noch ' + kurz(alt - pt + 1) + ' Punkte bis zum Rekord.';
 }
 // Punkte gutschreiben, mit Kombo verrechnet, auf Wunsch mit aufsteigender Zahl
-function gib(n, text) { const g = Math.round(n * mal()); punkte += g; if (text !== undefined) steigZahl((text ? text + '\n' : '') + '+' + g, !!text); }
+function gib(n, text) { const g = Math.round(n * mal()); punkte += g; if (text !== undefined) steigZahl((text ? text + '\n' : '') + '+' + kurz(g), !!text); }
 const zahlen = []; let zahlNr = 0, zahlZeit = 0;
 function steigZahl(t, gross) {
   if (!gross && zeit - zahlZeit < .09) return; if (!gross) zahlZeit = zeit;
@@ -190,18 +193,21 @@ function steigZahl(t, gross) {
   const b = zahlen[zahlNr++ % 10]; b.textContent = t; b.style.color = gross ? '#ffe14d' : '#fff';
   _p.set(p.x, p.y + (gross ? 2 : 1.5), 0).project(kamera);
   // Kleine Zahlen steigen links neben dem Kind auf, große stehen über der Strecke
-  const b_ = t.length * (gross ? 17 : 14), x = gross ? Math.min(innerWidth - 150, (_p.x * .5 + .5) * innerWidth + 46) : Math.max(8, (_p.x * .5 + .5) * innerWidth - b_ - rnd(38, 70)), y = (-_p.y * .5 + .5) * innerHeight + (gross ? 30 : rnd(20, 60)), g = gross ? 1.25 : 1;
+  const b_ = t.length * (gross ? 17 : 14), x = gross ? Math.min(innerWidth - 185, (_p.x * .5 + .5) * innerWidth + 46) : Math.max(8, (_p.x * .5 + .5) * innerWidth - b_ - rnd(38, 70)), y = (-_p.y * .5 + .5) * innerHeight + (gross ? 30 : rnd(20, 60)), g = gross ? 1.25 : 1;
   b.animate([{ opacity: 0, transform: `translate(${x}px,${y}px) scale(${g * .5})` }, { opacity: 1, transform: `translate(${x}px,${y - 26}px) scale(${g * 1.2})`, offset: .15 }, { opacity: 1, transform: `translate(${x}px,${y - 60}px) scale(${g})`, offset: .6 }, { opacity: 0, transform: `translate(${x}px,${y - 105}px) scale(${g * .8})` }], { duration: gross ? 900 : 600, easing: 'ease-out' });
 }
 function steigere(n = 1) {
-  const m = multi(); kombo = Math.min(kombo + n, 134); komboZeit = 4; const neu = multi(); besteKombo = Math.max(besteKombo, neu);
-  if (neu > m) { Ton.stufe(neu); stoss = Math.max(stoss, .5); hops($('multi'), 1.7); if (neu === 8) rufe('Maximale Kombo!'); }
+  const m = multi(); kombo = Math.min(kombo + n, MAX_MULTI * 4 + 12); komboZeit = 4; const neu = multi(); besteKombo = Math.max(besteKombo, neu);
+  if (neu > m) {
+    hops($('multi'), 1.5); if ((neu / 5 | 0) > (m / 5 | 0)) { Ton.stufe(Math.min(12, neu / 4)); stoss = Math.max(stoss, .5); hops($('multi'), 2); }
+    for (const z of [10, 25, MAX_MULTI]) if (m < z && neu >= z) { rufe(z === MAX_MULTI ? 'Maximum! ×50' : 'Mal ' + z + '!'); federWolke(p.x, p.y + 1, -1, 30, true); }
+  }
 }
 function hops(e, g) { if (!ruhig) e.animate([{ transform: `scale(${g})` }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.4,1)' }); }
 function tanke(n) {
-  if (rauschZeit > 0) return; taurin = Math.min(1, taurin + n / (1 + dist / 3500));   // je weiter, desto mehr muss man dafür tun
+  if (rauschZeit > 0) return; taurin = Math.min(1, taurin + n / (1 + dist / 6000));   // je weiter, desto mehr muss man dafür tun
   if (taurin < 1) return;
-  rauschZeit = RAUSCH_DAUER; rauschStufe = 1; Ton.rausch(); rufe('Taurin-Rausch!'); stoss = 1; federWolke(p.x, p.y + 1, -1, 70, true); steigere(15);
+  rauschZeit = RAUSCH_DAUER; rauschStufe = 1; Ton.rausch(); rufe('Taurin-Rausch!'); stoss = 1; federWolke(p.x, p.y + 1, -1, 70, true); steigere(24);
   for (const l of [-1, 0, 1]) for (let s = dist + 22; s < dist + SICHT; s += 5.5) vogel.push({ s: s + l * 1.8, x: l * SPUR, y: .62, ph: rnd(0, 6), los: 0 });
 }
 function federWolke(x, y, z, n, bunt) { for (let i = 0; i < n && federDaten.length < MAX_FEDER; i++) federDaten.push({ f: bunt ? wahl(KONFETTI) : WEISS, x, y, z, vx: rnd(-2.6, 2.6), vy: rnd(1, 4.5), vz: rnd(-2, 2), r: rnd(0, 6), l: rnd(.7, 1.6) }); }
@@ -220,8 +226,8 @@ function lenke(d) {
 function biegAb(e, selbst) {
   e.ok = true; if (selbst) { Ton.kurve(false); return; }
   const rest = (e.a - dist) / Math.max(tempo, 1), perfekt = rest < .34 && gerade < .5;
-  Ton.kurve(perfekt); steigere(perfekt ? 8 : 4); tanke(perfekt ? .06 : .03); stoss = Math.max(stoss, perfekt ? .7 : .35);
-  gib(perfekt ? 60 : 25, perfekt ? 'Perfekt!' : gerade > 1 ? 'Gerade noch!' : 'Kurve!'); if (perfekt) federWolke(p.x, p.y + .8, 0, 16, true);
+  Ton.kurve(perfekt); steigere(perfekt ? 12 : 6); tanke(perfekt ? .12 : .06); stoss = Math.max(stoss, perfekt ? .7 : .35);
+  gib(perfekt ? 1000 : 400, perfekt ? 'Perfekt!' : gerade > 1 ? 'Gerade noch!' : 'Kurve!'); if (perfekt) federWolke(p.x, p.y + .8, 0, 16, true);
 }
 // Je schneller, desto knackiger der Sprung, bei gleicher Höhe
 const hast = () => Math.max(1, Math.min(1.45, tempo / 26));
@@ -259,7 +265,7 @@ $('bPause').onclick = e => { e.currentTarget.blur(); pause(); }; $('bTon').oncli
 function schritt(dt) {
   const ziel = grundTempo(dist) * (limeZeit > 0 ? ROLLER[fahrt].tempo : 1) * (rauschZeit > 0 ? 1.15 + rauschStufe * .05 : 1) * (stolpern > 3.4 ? .8 : 1);
   tempo = ziehe(tempo, ziel, 2.2, dt); const e = Weg.kurven[0]; let vor = tempo * dt * (stueckBei(dist).d ? .72 : 1);
-  punkte += vor * mal();
+  punkte += vor * 5 * mal();
   if (e) {
     if (!e.ok && stark() && dist > e.a - 5) biegAb(e, true);      // Roller und Taurin lenken selbst
     if (!e.ok && dist + vor >= e.a) {                              // verpasst: noch ein Stück geradeaus, dann knallt es
@@ -270,7 +276,7 @@ function schritt(dt) {
   }
   if (!e || e.ok || gerade === 0) gerade = gerade < .01 ? 0 : ziehe(gerade, 0, 9, dt);
   dist += vor; while (Weg.ende.s < dist + 320) { verlaengere(); zeigeStuecke(); }
-  wechselAlter += dt; komboZeit -= dt; if (komboZeit < 0 && kombo > 0) { kombo = Math.max(0, kombo - 15); komboZeit = 1.6; }
+  wechselAlter += dt; komboZeit -= dt; if (komboZeit < 0 && kombo > 0) { kombo = Math.max(0, kombo - 12); komboZeit = 1.6; }
   if (rauschZeit > 0) { rauschZeit -= dt; taurin = Math.max(0, rauschZeit / RAUSCH_DAUER); if (rauschZeit <= 0) { rauschZeit = taurin = rauschStufe = 0; schutz = Math.max(schutz, 1.6); } }
   if (dist > meile) { rufe(meile.toLocaleString('de-DE') + ' Meter!'); meile += 500; federWolke(p.x, 1.5, -2, 30, true); }
   if (!rekordDa && rekordAlt > 0 && punkte > rekordAlt) { rekordDa = true; rufe('Neuer Rekord!'); Ton.kraft(); stoss = 1; federWolke(p.x, 1.5, -2, 80, true); }
@@ -291,9 +297,9 @@ function schritt(dt) {
     if (o.weg) { o.t += dt; if (o.t > 1.3) { weg(o); hindernisse.splice(i, 1); } continue; }
     if (o.von !== undefined) { const q = Math.min(1, Math.max(0, (46 - r) / 20)); o.x = (o.von + (o.spur - o.von) * q * q * (3 - 2 * q)) * SPUR; o.neig = q > 0 && q < 1 ? (o.spur - o.von) * .3 : 0; }
     if (fest(o) && !o.knapp && !stark() && wechselAlter < .42 && o.spur === vorher && o.spur !== p.spur && r > -.5 && r < o.lang / 2 + 1.9) {
-      o.knapp = true; Ton.knapp(); steigere(6); tanke(.07); zeitlupe = .16; stoss = Math.max(stoss, .6); gib(40, 'Knapp!'); federWolke(p.x, .9, 0, 8, true);
+      o.knapp = true; Ton.knapp(); steigere(6); tanke(.1); zeitlupe = .16; stoss = Math.max(stoss, .6); gib(600, 'Knapp!'); federWolke(p.x, .9, 0, 8, true);
     }
-    if (!fest(o) && !o.knapp && r < -.8 && o.spur === p.spur) { o.knapp = true; if (!stark()) { steigere(2); tanke(.01); gib(10, ''); } }
+    if (!fest(o) && !o.knapp && r < -.8 && o.spur === p.spur) { o.knapp = true; if (!stark()) { steigere(2); tanke(.02); gib(100, ''); } }
     if (r < -12) { weg(o); hindernisse.splice(i, 1); continue; }
     if (o.typ === 'fahrer') { const n = Math.max(0, 1 - Math.abs(r) / 15); if (n > nah) { nah = n; hoehe = r > 0 ? 270 : 190; } }
     if (o.typ === 'kind' && !o.gegurrt && r < 15) { o.gegurrt = true; Ton.gurr(.45, 1.12 + o.v * .1); }
@@ -318,7 +324,7 @@ function schritt(dt) {
     if (z > 7) { vogel.splice(i, 1); continue; }
     if (sog && z > -sog * 1.6 && z < 2) { v.x = ziehe(v.x, p.x, 11, dt); v.y = ziehe(v.y, p.y + .6, 11, dt); }
     if (Math.abs(z) < .85 && Math.abs(v.x - p.x) < .95 && Math.abs(v.y - (p.y + .6)) < 1.05) {
-      v.los = .001; v.z = z; v.dir = tauben % 2 ? 1 : -1; tauben++; gib(5, ''); steigere(); tanke(.003); hops($('tauben'), 1.13); Ton.taube(combo++); comboZeit = .6; federWolke(v.x, v.y, z, rauschZeit > 0 ? 3 : 2, rauschZeit > 0);
+      v.los = .001; v.z = z; v.dir = tauben % 2 ? 1 : -1; tauben++; gib(50, ''); steigere(); tanke(.006); hops($('tauben'), 1.13); Ton.taube(combo++); comboZeit = .6; federWolke(v.x, v.y, z, rauschZeit > 0 ? 3 : 2, rauschZeit > 0);
       if (tauben % 50 === 0) rufe(tauben + ' Tauben!');
     }
   }
@@ -327,8 +333,8 @@ function schritt(dt) {
     if (z > 6) { weg(x); extras.splice(i, 1); continue; }
     if (z > -tempo * .45) x.x = ziehe(x.x, p.x, 9, dt);      // Superkräfte fliegen einem zu
     if (Math.abs(z) < 1.3 && Math.abs(x.x - p.x) < 1.4) {
-      weg(x); extras.splice(i, 1); stoss = .8; federWolke(p.x, p.y + 1, 0, 24, true); steigere(4); x.art === 'dose' ? Ton.dose() : Ton.kraft();
-      if (ROLLER[x.art]) { steigAb(); fahrt = x.art; limeZeit = ROLLER[fahrt].dauer; kind[fahrt].visible = true; rufe(ROLLER[fahrt].name + '!'); } else if (x.art === 'dose') { if (rauschZeit > 0) { rauschZeit = Math.min(RAUSCH_DAUER, rauschZeit + 3); if (rauschStufe < 3) { rauschStufe++; rufe(rauschStufe === 2 ? 'Doppel-Taurin!' : 'Mega-Taurin!'); Ton.rausch(); federWolke(p.x, p.y + 1, -1, 60, true); } } else { if (taurin < .5) rufe('Taurin!'); tanke(.4); } } else if (x.art === 'brot') { brotZeit = BROT_DAUER; rufe('Brötchen!'); } else zuender(x.art);
+      weg(x); extras.splice(i, 1); stoss = .8; federWolke(p.x, p.y + 1, 0, 24, true); steigere(10); x.art === 'dose' ? Ton.dose() : Ton.kraft();
+      if (ROLLER[x.art]) { steigAb(); fahrt = x.art; limeZeit = ROLLER[fahrt].dauer; kind[fahrt].visible = true; rufe(ROLLER[fahrt].name + '!'); } else if (x.art === 'dose') { if (rauschZeit > 0) { rauschZeit = Math.min(RAUSCH_DAUER, rauschZeit + 4); if (rauschStufe < 5) { rauschStufe++; rufe(['Doppel-Taurin!', 'Mega-Taurin!', 'Ultra-Taurin!', 'Taurin-Gott!'][rauschStufe - 2]); Ton.rausch(); federWolke(p.x, p.y + 1, -1, 60, true); } } else { if (taurin < .5) rufe('Taurin!'); tanke(.55); } } else if (x.art === 'brot') { brotZeit = BROT_DAUER; rufe('Brötchen!'); } else zuender(x.art);
     }
   }
   // Tipps nur in den ersten Runden
@@ -462,10 +468,10 @@ function kindPose(dt, gurr) {
 
 let hudAlt = '', herzAlt = -1; const balken = {};
 function anzeige() {
-  const h = Math.floor(punkte) + '|' + tauben; if (h !== hudAlt) { hudAlt = h; $('punkte').textContent = punkte < 1e6 ? Math.floor(punkte).toLocaleString('de-DE') : (punkte / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Mio.'; $('tz').textContent = tauben; }
+  const h = Math.floor(punkte) + '|' + tauben; if (h !== hudAlt) { hudAlt = h; $('punkte').textContent = kurz(punkte); $('tz').textContent = tauben; }
   const an = modus === 'lauf' || modus === 'pause';
   const e = Weg.kurven[0], pf = modus === 'lauf' && e && !e.ok && !stark() && dist > e.frei; if ($('pfeil').hidden === !!pf) $('pfeil').hidden = !pf; if (pf) $('pfeil').className = e.d < 0 ? 'links' : 'rechts';
-  const m = an ? multi() : 1, M_ = $('multi'); M_.hidden = m < 2; if (M_.dataset.s !== '' + m) { M_.dataset.s = m; M_.textContent = '×' + m; }
+  const m = an ? multi() : 1, M_ = $('multi'); M_.hidden = m < 2; if (M_.zahl !== m) { M_.zahl = m; M_.dataset.s = stufe(); M_.textContent = '×' + m; }
   $('rausch').classList.toggle('an', an && rauschZeit > 0); $('kTaurin').hidden = !an; $('kTaurin').classList.toggle('voll', rauschZeit > 0); $('kTaurin').firstElementChild.style.transform = `scaleX(${taurin})`;
   if (herzAlt !== herzen) { herzAlt = herzen; $('herzen').innerHTML = Array.from({ length: Math.max(3, herzen) }, (_, i) => `<svg viewBox="0 0 24 22"><path d="M12 21 2.5 11.2A5.7 5.7 0 0 1 12 4.6a5.7 5.7 0 0 1 9.500 6.600Z" fill="${i < herzen ? '#ff2f5e' : '#ffffff70'}" stroke="#0a2f6b" stroke-width="2" stroke-linejoin="round"/></svg>`).join(''); $('herzen').ariaLabel = herzen + ' Herzen'; } $('herzen').hidden = !an;
   const L = [['roller', limeZeit, ROLLER[fahrt]], ...Object.keys(KRAEFTE).map(k => [k, kraft[k], KRAEFTE[k]]), ['brot', brotZeit, { name: 'Taubenmagnet', dauer: BROT_DAUER, farbe: '#ffe08a' }]];
@@ -481,7 +487,7 @@ function schleife(jetzt) {
   requestAnimationFrame(schleife);
   const roh = (jetzt - letzte) / 1000; letzte = jetzt; let dt = Math.min(.1, Math.max(.001, roh));
   if (zeitlupe > 0) { zeitlupe -= dt; if (!ruhig) dt *= .35; }
-  if (modus === 'lauf') { let r = dt; while (r > 0 && modus === 'lauf') { const d = Math.min(r, 1 / 90); schritt(d); r -= d; } if (Ton.an) Ton.beat(multi(), rauschZeit > 0); }
+  if (modus === 'lauf') { let r = dt; while (r > 0 && modus === 'lauf') { const d = Math.min(r, 1 / 90); schritt(d); r -= d; } if (Ton.an) Ton.beat(stufe(), rauschZeit > 0); }
   male(modus === 'pause' ? .0001 : dt); anzeige();
   if (modus === 'tot' && todT > 1 && $('ende').hidden) { zeige('ende'); }
   // Ruckelt es, wird das Bild etwas gröber gerechnet

@@ -35,7 +35,7 @@ function ramme(o, kette = 0) {
   if (o.weg) return; o.weg = true; o.t = 0;
   const r = abstand(o), q = rel(dist + r, o.leiter ? 0 : o.x), seite = Math.abs(o.x - p.x) < .5 ? wahl([-1, 1]) : Math.sign(o.x - p.x), nah = r < 10;
   o.px = q.x; o.pz = q.z; o.phi = q.phi; o.fx = seite * rnd(4, 13); o.vy = rnd(8, 14); o.vz = nah ? -rnd(3, 18) : tempo * .55; o.dx = rnd(-9, 9); o.dy = rnd(-9, 9); o.dz = rnd(-9, 9);
-  metzel++; serie++; serieZeit = 1.5; steigere(2); tanke(.007); gib(50 + Math.min(serie, 30) * 5, '');
+  metzel++; serie++; serieZeit = 1.5; steigere(4); tanke(.012); gib(500 + Math.min(serie, 40) * 50, '');
   if (o.typ === 'kind') { Ton.gurr(.6, 1.3); federWolke(q.x, 1, q.z, 10); }
   else { Ton.ramm(serie); federWolke(q.x, 1, q.z, 7, true); }
   knall(q.x, 1.2, q.z);

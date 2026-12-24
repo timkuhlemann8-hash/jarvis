@@ -20,7 +20,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 .schild{background:var(--blau);color:#fff;border-radius:12px;box-shadow:inset 0 0 0 3px var(--blau),inset 0 0 0 5px #fff,0 4px 0 #0a2f6b55}
 #hud,#kraefte,#multi,#plus,#ruf,#pfeil{z-index:1}.blatt{z-index:2}
 #hud{position:fixed;inset:12px 12px auto;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
-#hud .schild{padding:9px 16px;font-size:27px;line-height:30px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:9px}
+#hud .schild{padding:9px 16px;font-size:27px;line-height:30px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:9px;white-space:nowrap}
 #tauben{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 5px var(--ink),0 4px 0 #0a2f6b55}
 #tauben svg{width:36px;height:30px;margin:-2px 0}
 #hud nav{margin-left:auto;display:flex;gap:8px;pointer-events:auto}
@@ -77,7 +77,8 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
  #menue .unten{width:min(370px,42vw);justify-items:start}
 }
 @media(max-height:430px){.hilfe{font-size:15px;padding:9px 16px}.los{min-height:52px;font-size:22px}.tafel{padding:16px 20px;gap:9px}.tafel h2{font-size:25px}.werte b{font-size:30px}}
-@media(max-width:380px){#hud .schild{font-size:22px;padding:9px 12px}#hud{gap:6px}#tauben svg{width:28px}}
+@media(max-width:480px){#hud .schild{font-size:21px;padding:9px 12px;gap:5px}#hud,#hud nav{gap:6px}#tauben svg{width:28px}}
+@media(max-width:380px){#hud .schild{font-size:18px;padding:9px 10px}#tauben svg{width:22px}.rund{width:44px;height:44px}}
 @media(prefers-reduced-motion:reduce){#ruf.an{animation-timing-function:steps(1)}#pfeil svg{animation:none}.los{transition:none}}
 </style>
 </head>
