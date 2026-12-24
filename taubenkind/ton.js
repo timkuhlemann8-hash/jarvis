@@ -55,7 +55,15 @@ const Ton = {
   sprung() { if (this.bereit()) { const t = this.ctx.currentTime; for (let i = 0; i < 3; i++) this.zisch(t + i * .07, .07, 900, .3); this.pieps(t, 300, .18, .1, 'triangle', 620); } },
   ducken() { if (this.bereit()) this.zisch(this.ctx.currentTime, .3, 500, .35); },
   kraft() { if (this.bereit()) [523, 659, 784, 1047].forEach((f, i) => this.pieps(this.ctx.currentTime + i * .07, f, .2, .16, 'triangle')); },
-  ramm() { if (this.bereit()) { const t = this.ctx.currentTime; this.pieps(t, 190, .25, .5, 'triangle', 60); this.zisch(t, .22, 1400, .5); } },
+  ramm(n = 1) {      // Aufprall, dazu Klappern wie beim Bowling, mit der Serie immer höher
+    if (!this.bereit()) return; const t = this.ctx.currentTime; if (t - (this.letzterRamm || 0) < .045) return; this.letzterRamm = t;
+    const h = 1 + Math.min(n, 24) * .035; this.pieps(t, 210, .22, .55, 'triangle', 48); this.zisch(t, .16, 1500 * h, .55);
+    for (let i = 0; i < 3; i++) this.pieps(t + .02 + Math.random() * .1, (700 + Math.random() * 900) * h, .05, .09, 'square');
+  },
+  schuss() { if (this.bereit()) { const t = this.ctx.currentTime; this.gurrTon(t, .09, 760, 1100, .2, true); this.zisch(t, .06, 3000, .2); } },
+  blitz() { if (this.bereit()) { const t = this.ctx.currentTime; this.pieps(t, 2400, .12, .12, 'sawtooth', 160); this.zisch(t, .1, 5200, .35, 'highpass'); } },
+  stampf() { if (this.bereit()) this.pieps(this.ctx.currentTime, 90, .18, .7, 'sine', 34); },
+  schrei() { if (this.bereit()) { const t = this.ctx.currentTime; for (const f of [196, 294, 392, 588]) this.gurrTon(t, 1, f, f * 1.4, .3, true); this.zisch(t, .8, 500, .6, 'lowpass'); this.pieps(t, 120, .8, .6, 'sine', 30); } },
   rempler() { if (this.bereit()) this.pieps(this.ctx.currentTime, 150, .15, .4, 'triangle', 80); },
   crash() {
     if (!this.bereit()) return; const t = this.ctx.currentTime;
@@ -83,7 +91,7 @@ const Ton = {
   // stufe: 1 bis 8, je höher die Kombo, desto mehr Instrumente und Tempo
   beat(stufe, rausch) {
     if (!this.bereit()) return;
-    const c = this.ctx, s = this.schritt = 60 / (120 + stufe * 3 + (rausch ? 16 : 0)) / 4;
+    const c = this.ctx, s = this.schritt = 60 / (134 + stufe * 3 + (rausch ? 16 : 0)) / 4;
     if (this.naechster < c.currentTime) this.naechster = c.currentTime + .05;
     while (this.naechster < c.currentTime + .15) {
       const i = this.takt % 16, takt = (this.takt >> 4) % 4, t = this.naechster + (i % 2 && !rausch ? s * .18 : 0), Z = this.musik;

@@ -72,7 +72,7 @@ function setzeHaus(seg, bis, ort, seite, l) {
   let i; do i = (Math.random() * hausTypen.length) | 0; while (i === Weg.letztesHaus); Weg.letztesHaus = i; hausWechsel(g, i);
 }
 function verlaengere() {
-  const E = Weg.ende, nr = Weg.nr++, n = nr ? wahl([2, 3, 3, 4, 5]) : 6, lang = n * KACHEL;
+  const E = Weg.ende, nr = Weg.nr++, n = nr ? wahl([3, 3, 4, 4, 5, 6]) : 8, lang = n * KACHEL;
   // Nie im Kreis: Die Stadtrichtung pendelt zwischen links, geradeaus und rechts
   const d = E.richtung === 0 ? wahl([-1, 1]) : -E.richtung;
   const ort = { x: E.x, z: E.z, phi: E.phi }, s1 = E.s + lang + 5 + (nr ? 5 : 0), bis = s1 + BOGEN;
@@ -111,7 +111,7 @@ function raeumeWeg(alles) {
 function neueStrecke(start) {
   raeumeWeg(true); Weg.stuecke = []; Weg.kurven = []; Weg.nr = 0; Weg.jetzt = 0;
   Weg.ende = { x: 0, z: 20, phi: 0, s: start - 20, richtung: 0 };
-  while (Weg.ende.s < start + 260) verlaengere();
+  while (Weg.ende.s < start + 320) verlaengere();
   zeigeStuecke();
 }
 // Nur die aktuelle und die nächste Straße zeichnen, der Rest liegt hinter Häusern

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Taubenkind</title>
-<meta name="claude:search" content="Ein 3D-Endlosläufer im Browser, ähnlich wie Subway Surfers. Man spielt ein gurrendes Kind mit Taubenmütze auf einem roten Radweg in der Großstadt, sammelt Tauben statt Münzen und weicht anderen Taubenkindern und Leuten auf dicken E-Scootern aus. Lime-Scooter und KuKirin Turbo machen für kurze Zeit unverwundbar, an Straßenecken biegt man per Wisch um 90 Grad ab, Kombos und Energydosen lösen den Taurin-Rausch aus. Steuerung per Wischen oder Pfeiltasten. Endless runner, pigeon game.">
+<meta name="claude:search" content="Ein sehr schneller 3D-Endlosläufer im Browser, ähnlich wie Subway Surfers. Man spielt ein gurrendes Kind mit Taubenmütze auf dem Radweg, kickt im Comicstil Leute auf E-Scootern weg, sammelt Tauben und viele Superkräfte und biegt an Ecken um 90 Grad ab. Drei Herzen, Kombos, Kettenreaktionen und Taurin-Rausch. Steuerung per Wischen oder Pfeiltasten. Endless runner, pigeon game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Bowlby+One&display=swap">
 <style>
@@ -26,17 +26,18 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 #hud nav{margin-left:auto;display:flex;gap:8px;pointer-events:auto}
 .rund{width:48px;height:48px;border-radius:50%;background:var(--blau);color:#fff;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--blau),inset 0 0 0 4px #fff}
 .rund svg{width:24px;height:24px}
-#kraefte{position:fixed;left:12px;top:72px;width:min(230px,56vw);display:grid;gap:7px;pointer-events:none}
-.kraft{height:30px;border-radius:9px;background:#ffffffe0;position:relative;overflow:hidden;font-size:16px;line-height:30px;font-weight:700}
+#kraefte{position:fixed;left:12px;top:72px;width:min(160px,38vw);display:grid;gap:5px;pointer-events:none}
+.kraft{height:26px;border-radius:9px;background:#ffffffe0;position:relative;overflow:hidden;font-size:15px;line-height:26px;font-weight:700}
 .kraft i{position:absolute;inset:0;transform-origin:0 50%;background:var(--lime)}
 .kraft span{position:relative;padding-left:12px;color:var(--ink)}
-#kBrot i{background:#ffbf5e}
+#herzen{display:flex;gap:4px}#herzen svg{width:29px;height:27px}
+#aua{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 30%,#ff2f5e)}
 #kTaurin i{background:linear-gradient(90deg,#12d6c9,#ff5fa8)}
 #kTaurin.voll{box-shadow:0 0 0 3px #fff}
 #multi{position:fixed;right:16px;top:70px;font:400 50px/1 "Bowlby One",Impact,sans-serif;color:#fff;-webkit-text-stroke:9px var(--tief);paint-order:stroke fill;pointer-events:none;transform-origin:80% 40%}
 #multi[data-s="3"],#multi[data-s="4"]{color:#ffe14d}#multi[data-s="5"],#multi[data-s="6"]{color:#ff9a3d}#multi[data-s="7"],#multi[data-s="8"]{color:#ff6fb5}
 #plus{position:fixed;inset:0;pointer-events:none}
-#plus b{position:fixed;left:0;top:0;font:400 21px/1 "Bowlby One",Impact,sans-serif;color:#fff;-webkit-text-stroke:6px var(--tief);paint-order:stroke fill;pointer-events:none;opacity:0;white-space:nowrap;will-change:transform,opacity}
+#plus b{position:fixed;left:0;top:0;font:400 21px/1 "Bowlby One",Impact,sans-serif;color:#fff;-webkit-text-stroke:6px var(--tief);paint-order:stroke fill;pointer-events:none;opacity:0;white-space:pre;will-change:transform,opacity}
 #pfeil{position:fixed;top:33%;left:50%;width:clamp(104px,28vw,150px);margin-left:calc(clamp(104px,28vw,150px)/-2);pointer-events:none}
 #pfeil svg{display:block;width:100%}
 #pfeil.links{transform:scaleX(-1)}
@@ -44,7 +45,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 @keyframes schub{from{transform:translateX(-9px)}to{transform:translateX(13px)}}
 #rausch{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse at 50% 52%,transparent 58%,#ff3d9a66 88%,#12d6c999 118%)}
 #rausch.an{opacity:1}
-#ruf{position:fixed;left:0;right:0;top:20%;text-align:center;font:400 clamp(26px,6.4vw,46px)/1.05 "Bowlby One",Impact,sans-serif;color:#fff;-webkit-text-stroke:8px var(--tief);paint-order:stroke fill;pointer-events:none;opacity:0;padding:0 16px}
+#ruf{position:fixed;left:0;right:0;top:29%;text-align:center;font:400 clamp(26px,6.4vw,46px)/1.05 "Bowlby One",Impact,sans-serif;color:#fff;-webkit-text-stroke:8px var(--tief);paint-order:stroke fill;pointer-events:none;opacity:0;padding:0 16px}
 #ruf.an{animation:ruf 1.5s ease-out}
 @keyframes ruf{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.08)}20%,75%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-16px)}}
 .blatt{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;padding:20px 16px 22px;text-align:center}
@@ -70,6 +71,7 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
 .tafel .still{background:none;min-height:44px;text-decoration:underline;text-underline-offset:4px}
 #fehler{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:var(--blau);color:#fff;font-size:20px}
 @media(min-aspect-ratio:1/1){
+ #ruf{top:13%}
  #menue{align-items:flex-start;justify-content:center;gap:clamp(16px,5vh,44px);text-align:left;padding-left:max(5vw,20px)}
  h1{font-size:clamp(38px,min(8vw,17vh),108px)}
  #menue .unten{width:min(370px,42vw);justify-items:start}
@@ -94,10 +96,10 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
 <div id="pfeil" hidden><svg viewBox="0 0 120 120"><path d="M14 44h48V16l46 44-46 44V76H14Z" fill="#fff" stroke="#0a2f6b" stroke-width="9" stroke-linejoin="round"/></svg></div>
 <div id="multi" hidden>×2</div>
 <div id="plus" aria-hidden="true"></div>
+<div id="aua"></div>
 <div id="kraefte">
+  <div id="herzen" role="img" hidden></div>
   <div class="kraft" id="kTaurin" hidden><i></i><span>Taurin</span></div>
-  <div class="kraft" id="kLime" hidden><i></i><span>Lime-Scooter</span></div>
-  <div class="kraft" id="kBrot" hidden><i></i><span>Brötchen lockt Tauben</span></div>
 </div>
 <div id="ruf" aria-live="polite"></div>
 
@@ -118,7 +120,7 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
   <div class="schild tafel">
     <h2 id="eTitel">Ey, pass auf!</h2>
     <p id="eText"></p>
-    <div class="werte"><div><b id="eP">0</b>Punkte</div><div><b id="eT">0</b>Tauben</div><div><b id="eK">×1</b>Beste Kombo</div></div>
+    <div class="werte"><div><b id="eP">0</b>Punkte</div><div><b id="eT">0</b>Tauben</div><div><b id="eK">0</b>Weggemetzelt</div></div>
     <div id="neu" hidden>Neuer Rekord</div><p id="fehlt" hidden></p>
     <button class="los" id="bNochmal">Nochmal</button>
     <button class="still" id="bMenue">Zum Start</button>
@@ -130,6 +132,7 @@ h1{margin:0;font:400 clamp(38px,11.2vw,92px)/.95 "Bowlby One",Impact,sans-serif;
 <script src="modelle.js"></script>
 <script src="ton.js"></script>
 <script src="strecke.js"></script>
+<script src="metzeln.js"></script>
 <script src="spiel.js"></script>
 </body>
 </html>

@@ -324,7 +324,7 @@ function baueKind(farben = {}, spieler = true) {
   mund.position.set(0, .115, .243); kopf.add(mund);
 
   const teile = { wurzel, dreh, koerper, kopf, mund, armL: arm(-1), armR: arm(1), beinL: bein(-1), beinR: bein(1) };
-  if (spieler) for (const [n, m] of [['lime', limeScooter()], ['kuki', kukiScooter()]]) { m.visible = false; dreh.add(m); teile[n] = m; }
+  if (spieler) for (const [n, m] of [['lime', limeScooter()], ['kuki', kukiScooter()], ['dual', dualScooter()]]) { m.visible = false; dreh.add(m); teile[n] = m; }
   return teile;
 }
 
