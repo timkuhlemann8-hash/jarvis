@@ -10,7 +10,7 @@ const Ton = {
       this.musik = c.createGain(); this.musik.gain.value = .32; this.musik.connect(this.aus);
       const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.rausch = n;
+      this.rauschen = n;
       const summen = () => { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 700; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(this.aus); o.start(); return { o, g }; };
       this.fremd = summen(); this.eigen = summen();
     }
@@ -40,12 +40,12 @@ const Ton = {
   },
   taube(n) {
     if (!this.bereit()) return;
-    const t = this.ctx.currentTime, f = 560 * Math.pow(2, [0, 2, 4, 7, 9, 12][Math.min(n, 5)] / 12);
+    const t = this.ctx.currentTime, f = 560 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(n, 10)] / 12);
     this.gurrTon(t, .13, f, f * 1.25, .3, true); this.zisch(t, .06, 2600, .1);
   },
   zisch(t, d, f, l, typ = 'bandpass', ziel = this.aus) {
     const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.rausch; s.loop = true; b.type = typ; b.frequency.value = f; g.gain.setValueAtTime(l, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    s.buffer = this.rauschen; s.loop = true; b.type = typ; b.frequency.value = f; g.gain.setValueAtTime(l, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
     s.connect(b); b.connect(g); g.connect(ziel); s.start(t, Math.random()); s.stop(t + d);
   },
   pieps(t, f, d, l, typ = 'square', f2 = f, ziel = this.aus) {
@@ -69,18 +69,31 @@ const Ton = {
     this.eigen.g.gain.setTargetAtTime(eigen * .07, t, .08); this.eigen.o.frequency.setTargetAtTime(110 + 70 * eigen, t, .2);
     this.fremd.g.gain.setTargetAtTime(fremd * .13, t, .05); this.fremd.o.frequency.setTargetAtTime(hoehe, t, .05);
   },
-  beat(schnell) {
+  // Wo wir im Takt sind: 1 genau auf dem Schlag, fällt dann ab
+  puls() { if (!this.bereit() || !this.schritt) return 0; const q = this.takt - (this.naechster - this.ctx.currentTime) / this.schritt; return Math.exp(-((q / 4 % 1 + 1) % 1) * 4.5); },
+  kurve(perfekt) { if (!this.bereit()) return; const t = this.ctx.currentTime; this.zisch(t, .35, 1500, .5); this.pieps(t, 330, .22, .14, 'triangle', 880); if (perfekt) [1047, 1319, 1568].forEach((f, i) => this.pieps(t + .06 + i * .05, f, .18, .13, 'triangle')); },
+  knapp() { if (!this.bereit()) return; const t = this.ctx.currentTime; this.zisch(t, .28, 2300, .6); this.pieps(t + .04, 988, .12, .15, 'triangle'); this.pieps(t + .11, 1480, .25, .15, 'triangle'); },
+  stufe(n) { if (!this.bereit()) return; const t = this.ctx.currentTime, f = 392 * Math.pow(2, n / 12); [1, 1.25, 1.5, 2].forEach((q, i) => this.pieps(t + i * .045, f * q, .2, .12, 'square', f * q, this.musik)); },
+  dose() { if (!this.bereit()) return; const t = this.ctx.currentTime; this.zisch(t, .05, 3000, .7); this.zisch(t + .06, .45, 6500, .35, 'highpass'); this.pieps(t + .1, 420, .3, .15, 'triangle', 1250); },
+  rausch() {        // Dreistimmiges Gurren mit Anlauf
+    if (!this.bereit()) return; const t = this.ctx.currentTime;
+    this.pieps(t, 110, .5, .3, 'sawtooth', 880, this.musik); this.zisch(t, .5, 4000, .3, 'highpass');
+    [392, 494, 587].forEach(f => { this.gurrTon(t + .3, .22, f, f * 1.06, .22, true); this.gurrTon(t + .55, .7, f * 1.12, f * 1.35, .26, true); }); this.pieps(t + .5, 150, .5, .8, 'sine', 38);
+  },
+  // stufe: 1 bis 8, je höher die Kombo, desto mehr Instrumente und Tempo
+  beat(stufe, rausch) {
     if (!this.bereit()) return;
-    const c = this.ctx, s = 60 / (schnell ? 128 : 112) / 4;
+    const c = this.ctx, s = this.schritt = 60 / (120 + stufe * 3 + (rausch ? 16 : 0)) / 4;
     if (this.naechster < c.currentTime) this.naechster = c.currentTime + .05;
     while (this.naechster < c.currentTime + .15) {
-      const t = this.naechster + (this.takt % 2 ? s * .22 : 0), i = this.takt % 16, takt = (this.takt >> 4) % 4, Z = this.musik;
-      const grund = [98, 116.54, 130.81, 87.31][takt];
-      if (i % 8 === 0 || i === 10) this.pieps(t, 130, .16, 1, 'sine', 42, Z);
-      if (i % 8 === 4) this.zisch(t, .13, 1900, .55, 'bandpass', Z);
-      if (i % 2 === 0) this.zisch(t, .035, 7500, .25, 'highpass', Z);
-      if ([0, 3, 6, 8, 11, 14].includes(i)) this.pieps(t, grund * (i === 11 ? 1.5 : i === 6 ? 2 : 1), .17, .6, 'triangle', undefined, Z);
+      const i = this.takt % 16, takt = (this.takt >> 4) % 4, t = this.naechster + (i % 2 && !rausch ? s * .18 : 0), Z = this.musik;
+      const grund = [98, 116.54, 130.81, 87.31][takt], voll = rausch || stufe >= 5;
+      if (i % 4 === 0 || (i === 10 && voll)) this.pieps(t, 140, .16, 1, 'sine', 42, Z);
+      if (i % 8 === 4) { this.zisch(t, .13, 1900, .6, 'bandpass', Z); if (voll) this.zisch(t, .2, 3800, .3, 'bandpass', Z); }
+      if (i % 4 === 2 || (stufe >= 2 && i % 2 === 0) || voll) this.zisch(t, i % 4 === 2 ? .07 : .03, 7500, .25, 'highpass', Z);
+      if (rausch ? i % 4 !== 0 : [0, 3, 6, 8, 11, 14].includes(i)) this.pieps(t, grund * (i === 11 ? 1.5 : i === 6 ? 2 : 1), .15, rausch ? .42 : .6, rausch ? 'sawtooth' : 'triangle', undefined, Z);
       if (i === 4 || i === 12 || i === 7) for (const q of [4, 5, 6]) this.pieps(t, grund * q, .11, .09, 'triangle', undefined, Z);
+      if (stufe >= 3 || rausch) { const a = [4, 6, 8, 10, 12, 10, 8, 6][(this.takt * (rausch ? 1 : .5) | 0) % 8]; if (rausch || i % 2 === 0) this.pieps(t, grund * a, .09, rausch ? .1 : .06, 'square', undefined, Z); }
       this.takt++; this.naechster += s;
     }
   },

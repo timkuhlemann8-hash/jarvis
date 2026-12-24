@@ -33,7 +33,7 @@ class Bau {
     return this;
   }
   box(w, h, d, f, x, y, z, rx, ry, rz) { return this.teil(new THREE.BoxGeometry(w, h, d), f, x, y, z, rx, ry, rz); }
-  kug(r, f, x, y, z, sx = 1, sy = 1, sz = 1, rx, ry, rz) { return this.teil(new THREE.SphereGeometry(r, r < .07 ? 7 : r < .13 ? 10 : 14, r < .07 ? 5 : r < .13 ? 7 : 10), f, x, y, z, rx, ry, rz, sx, sy, sz); }
+  kug(r, f, x, y, z, sx = 1, sy = 1, sz = 1, rx, ry, rz) { return this.teil(new THREE.SphereGeometry(r, r < .07 ? (Bau.grob ? 5 : 7) : r < .13 || Bau.grob ? 10 : 14, r < .07 ? (Bau.grob ? 4 : 5) : r < .13 || Bau.grob ? 7 : 10), f, x, y, z, rx, ry, rz, sx, sy, sz); }
   kup(r, f, x, y, z, rx, ry, rz) { return this.teil(new THREE.SphereGeometry(r, 16, 8, 0, 6.2832, 0, 1.5708), f, x, y, z, rx, ry, rz); }
   zyl(o, u, h, f, x, y, z, rx, ry, rz, n = 10) { return this.teil(new THREE.CylinderGeometry(o, u, h, n), f, x, y, z, rx, ry, rz); }
   ring(r, d, f, x, y, z, rx, ry, rz, sx, sy, sz) { return this.teil(new THREE.TorusGeometry(r, d, 8, 18), f, x, y, z, rx, ry, rz, sx, sy, sz); }
@@ -231,6 +231,15 @@ function kukiScooter() {
   return n;
 }
 
+function energydose() {
+  const b = new Bau();
+  b.zyl(.2, .2, .74, '#12d6c9', 0, 0, 0, 0, 0, 0, 18).zyl(.165, .2, .07, '#dfe5ee', 0, .405, 0, 0, 0, 0, 18).zyl(.2, .165, .07, '#dfe5ee', 0, -.405, 0, 0, 0, 0, 18).box(.1, .015, .15, '#aab3c2', 0, .448, .02);
+  b.zyl(.203, .203, .1, '#ff2f8e', 0, .24, 0, 0, 0, 0, 18).zyl(.203, .203, .1, '#ff2f8e', 0, -.24, 0, 0, 0, 0, 18);
+  const n = b.netz(); n.scale.setScalar(1.45);
+  for (const ry of [0, Math.PI]) { const s = schriftzug('TAURIN', '#0a2f6b', '#ffffff', .36, .3); s.position.set(0, 0, ry ? -.207 : .207); s.rotation.y = ry; n.add(s); }
+  return n;
+}
+
 function broetchen() {
   const b = new Bau();
   b.kug(.34, '#d98a35', 0, 0, 0, 1.3, .72, .85).kug(.3, '#eeb264', 0, .06, 0, 1.25, .75, .8);
@@ -245,6 +254,7 @@ function leuchtring(f) {
 
 // ---------- Taube: Körper und Flügel einzeln, wird als Schwarm gezeichnet ----------
 function taubenTeile() {
+  Bau.grob = true;      // davon fliegen bis zu 200 gleichzeitig
   const k = new Bau();
   k.kug(.23, '#93a1be', 0, 0, 0, .86, .84, 1.32).kug(.18, '#7181a3', 0, -.02, .14, .92, 1, .95);
   k.zyl(.085, .15, .2, '#2aa57e', 0, .17, .25, .45).zyl(.125, .165, .09, '#9a55b8', 0, .1, .215, .45);
@@ -259,7 +269,7 @@ function taubenTeile() {
     b.box(.28, .045, .045, '#2f374a', s * .22, .01, -.09, 0, s * .12).box(.2, .04, .04, '#2f374a', s * .27, .01, .0, 0, s * .12);
     return b.geo();
   };
-  return [k.geo(), fl(-1), fl(1)];
+  const teile = [k.geo(), fl(-1), fl(1)]; Bau.grob = false; return teile;
 }
 
 // ---------- Das Kind ----------
@@ -444,7 +454,9 @@ function himmel() {
     g.fillStyle = '#c99a93'; g.beginPath(); g.moveTo(503, 420); g.lineTo(509, 250); g.lineTo(515, 250); g.lineTo(521, 420); g.fill(); g.beginPath(); g.arc(512, 246, 17, 0, 7); g.fill();
     g.fillRect(509, 185, 6, 50); g.fillRect(511, 145, 2, 50); g.fillStyle = '#fff3d6'; g.fillRect(496, 243, 32, 4);
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 210), new THREE.MeshBasicMaterial({ map: t, fog: false, depthWrite: false }));
+  // Rundum, vier Bilder nebeneinander, damit sich der Himmel in Kurven mitdreht
+  t.wrapS = THREE.RepeatWrapping; t.repeat.set(4, 1); t.offset.x = .5;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(190, 190, 149, 48, 1, true), new THREE.MeshBasicMaterial({ map: t, fog: false, depthWrite: false, side: THREE.BackSide }));
   m.renderOrder = -10; return m;
 }
 
